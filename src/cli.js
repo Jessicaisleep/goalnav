@@ -2,6 +2,7 @@
 import { parseArgs } from 'node:util';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { GoalSchema } from './schema/goal.js';
 import { ClaimEventSchema, EvidenceSchema } from './schema/event.js';
 import { validatePlan, formatZodIssues } from './core/validate-plan.js';
@@ -20,6 +21,7 @@ import {
 } from './core/store.js';
 import { computeDrift, computeState } from './core/state.js';
 import { sha256File, sha256Text } from './core/hash.js';
+import { renderHtml } from './view/render.js';
 
 const VERSION = '0.0.1';
 
@@ -437,12 +439,39 @@ function cmdVerify(argv) {
   return EXIT.OK;
 }
 
-// ------------------------------------------------------------ placeholders --
+// ----------------------------------------------------------------- open -----
 
-function notImplemented(name) {
-  return () => {
-    throw new CliError(`command "${name}" is not implemented yet`, EXIT.USAGE);
-  };
+/** Open a file with the platform default handler; errors are only a warning. */
+function openInBrowser(target) {
+  let child;
+  if (process.platform === 'win32') {
+    child = spawn('cmd', ['/c', 'start', '', target], { detached: true, stdio: 'ignore', windowsHide: true });
+  } else if (process.platform === 'darwin') {
+    child = spawn('open', [target], { detached: true, stdio: 'ignore' });
+  } else {
+    child = spawn('xdg-open', [target], { detached: true, stdio: 'ignore' });
+  }
+  child.on('error', (err) => {
+    process.stderr.write(`warning: could not open a browser (${err.message}); open ${target} manually\n`);
+  });
+  child.unref();
+}
+
+function cmdOpen(argv) {
+  const parsed = parse(argv, {
+    out: { type: 'string' },
+    'no-open': { type: 'boolean' },
+    now: { type: 'string' },
+  });
+  const cwd = process.cwd();
+  const root = resolveRoot(cwd);
+  const state = deriveAndPersist(root, { now: parsed.values.now });
+  const outPath = parsed.values.out ? path.resolve(cwd, parsed.values.out) : path.join(root, 'view.html');
+  mkdirSync(path.dirname(outPath), { recursive: true });
+  writeFileSync(outPath, renderHtml(state), 'utf8');
+  process.stdout.write(`wrote ${outPath}\n`);
+  if (!parsed.values['no-open']) openInBrowser(outPath);
+  return EXIT.OK;
 }
 
 const COMMANDS = {
@@ -451,7 +480,7 @@ const COMMANDS = {
   claim: cmdClaim,
   verify: cmdVerify,
   status: cmdStatus,
-  open: notImplemented('open'),
+  open: cmdOpen,
 };
 
 export function main(argv) {
