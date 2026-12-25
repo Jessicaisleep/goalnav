@@ -366,3 +366,11 @@
   - `ensureStyle()`：页面里已有 `<style id="gn-style">` 时若 `textContent !== CSS` 就覆盖更新 —— 修复 HMR 热重载后旧 CSS 残留（旧 `width:100%` 把 SVG 拉伸约 1.86 倍、鱼被裁）。
 - 怎么验证：`node --check src/adapters/dsh/client.js` 通过；`node --test` → 158 tests / 158 pass / 0 fail（21.3s）；真机 DSH（pid 6528，hwnd 1771714，maximum 后 2560x1390）Ctrl+R 刷新后截图目视：大肥鱼在节点框右侧完整显示、节点尺寸固定、图正常；点击边 start→n1 弹出浮层检查器「边 start → n1 / 翻转方向 / 删除边」且图仍可见；点击节点 n2 弹出浮层检查器，textarea 显示完整原文「落盘文档并生成离线视图」，成功标准 sc1、阶段验收、保存修改/删除节点均可见。真机截图裁剪保存为 `docs/screenshot-sidebar-inspector.png`（600x839）。
 - 备注：真机点击期间窗口被最大化为 2560x1390（屏幕缩放 0.625），坐标换算按最大化后为准；独立预览数据仍是旧 v1 计划（n2 缺验收标准），红 banner 为数据问题非 UI bug。
+
+## 2026-12-26 · 真机实测：子智能体用插件做多解法数理化题
+
+- 用户要求（m05668）：开子智能体用 GoalNav 插件做多解法数学/物理/化学题，做几次真机实测。
+- 做了什么：子智能体 `solver-e2e` 全程用 DSH 插件工具（`goalnav_init/submit_plan/approve/claim/accept/observe/status`）在 `E:\DSHWORK\Agent导航仪\解题实测\{math-01,physics-01,chemistry-01}` 建三个 GoalNav 项目；CLI 只用于插件未暴露的 `verify` / `verify --rerun` / `status --json` / `report`。实测发现 `goalnav_init` 的 string goal 参数与核心 `initProject` 不一致（核心只收对象）→ `src/core/session.js` 的 `initProject` 现接受非空字符串（生成 `g-` 开头 id、`statement`、`success_criteria: [{id:'sc1',text:'目标达成',required:true}]`），并补 `tests/session.test.js` 用例。
+- 结果：三题各 7 节点/8 边/3 路线（r-a/r-b/r-c），progress 3/3，approval approved，acceptance 全 pass，traceback 空，claims 5/5 verified，events 分别 16/12/12。math：a²+b²=25（恒等变形 / 解一元二次方程 / 差平方对称式）；physics：t=2 s、x=20 m、v=10√5≈22.36 m/s、θ=arctan2≈63.43° 斜向下（运动分解 / 机械能守恒 / 轨迹+矢量）；chemistry：m(CO₂)=4.4 g、STP 下 V=2.24 L（方程式质量比 / 物质的量 / 碳守恒）。数学先提交缺 stage criteria 且未引用 sc-verify 的 plan v1，`approve` 返回 VALIDATION 阻断（STAGE_NO_CRITERIA、UNREFERENCED_CRITERION），修正 v2 后通过；对 n-b 先 pass 再 fail，traceback 给出 root_cause=n-b、backward [n-b→n-read→start]、forward [n-b→n-verify→goal]，纠正后清空。
+- 怎么验证：父会话独立重跑三项目 `node verify.mjs`、`node src/cli.js verify --rerun`、`status --json`（均 7 done/7、criteria 3/3、approved true、traceback 0/0、claims 5 verified），`git status --short` 改动前为空；`node --test` → 159 tests / 159 pass / 0 fail（21.6s，含新增字符串 goal 用例）。
+- 发现：accept pass 不直接让 step 节点 done（done 依赖 verified claim 的文件证据）；test 证据在 claim/verify 中默认 recorded，真重跑靠 `verify --rerun`；`status --json` 无 progress/event_count 字段（插件 summary 才有 progress，event 数看 `events.jsonl` 行数）。

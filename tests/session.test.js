@@ -63,6 +63,14 @@ test('initProject normalizes string criteria and records an audited goal.update'
   assert.match(events[0].sha256, /^[0-9a-f]{64}$/);
 });
 
+test('initProject accepts a plain string goal (DSH tool goalnav_init string form)', () => {
+  const cwd = tempDir('goalnav-sess-strgoal-');
+  const result = initProject({ cwd, goal: 'ship the feature' });
+  assert.equal(result.goal.statement, 'ship the feature');
+  assert.equal(result.goal.id.startsWith('g-'), true);
+  assert.deepEqual(result.goal.success_criteria, [{ id: 'sc1', text: '目标达成', required: true }]);
+});
+
 test('initProject refuses a second run without force and resets with force', () => {
   const cwd = tempDir('goalnav-sess-reinit-');
   initProject({ cwd, goal: GOAL });

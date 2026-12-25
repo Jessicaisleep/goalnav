@@ -340,6 +340,14 @@ export function initProject({
   now = new Date().toISOString(),
 } = {}) {
   const root = projectRoot({ cwd, root: rootArg });
+  if (typeof goal === 'string' && goal.trim() !== '') {
+    goal = {
+      id: defaultGoalId(new Date(now)),
+      statement: goal.trim(),
+      success_criteria: [{ id: 'sc1', text: '目标达成', required: true }],
+      constraints: [],
+    };
+  }
   if (!goal || typeof goal !== 'object') {
     throw new SessionError('goal is required: { statement, success_criteria }', 'USAGE');
   }
