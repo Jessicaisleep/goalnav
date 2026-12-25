@@ -374,3 +374,14 @@
 - 结果：三题各 7 节点/8 边/3 路线（r-a/r-b/r-c），progress 3/3，approval approved，acceptance 全 pass，traceback 空，claims 5/5 verified，events 分别 16/12/12。math：a²+b²=25（恒等变形 / 解一元二次方程 / 差平方对称式）；physics：t=2 s、x=20 m、v=10√5≈22.36 m/s、θ=arctan2≈63.43° 斜向下（运动分解 / 机械能守恒 / 轨迹+矢量）；chemistry：m(CO₂)=4.4 g、STP 下 V=2.24 L（方程式质量比 / 物质的量 / 碳守恒）。数学先提交缺 stage criteria 且未引用 sc-verify 的 plan v1，`approve` 返回 VALIDATION 阻断（STAGE_NO_CRITERIA、UNREFERENCED_CRITERION），修正 v2 后通过；对 n-b 先 pass 再 fail，traceback 给出 root_cause=n-b、backward [n-b→n-read→start]、forward [n-b→n-verify→goal]，纠正后清空。
 - 怎么验证：父会话独立重跑三项目 `node verify.mjs`、`node src/cli.js verify --rerun`、`status --json`（均 7 done/7、criteria 3/3、approved true、traceback 0/0、claims 5 verified），`git status --short` 改动前为空；`node --test` → 159 tests / 159 pass / 0 fail（21.6s，含新增字符串 goal 用例）。
 - 发现：accept pass 不直接让 step 节点 done（done 依赖 verified claim 的文件证据）；test 证据在 claim/verify 中默认 recorded，真重跑靠 `verify --rerun`；`status --json` 无 progress/event_count 字段（插件 summary 才有 progress，event 数看 `events.jsonl` 行数）。
+
+## 2026-12-26 · 侧栏审批横幅与多智能体桌宠（用户反馈修复）
+
+- 用户反馈（m06152）：① 审批未就绪时 banner 里是灰掉的「未就绪」按钮，点不了也不知道去哪修；② banner 关不掉；③ 节点显示已完成但计划还写着待审批，自相矛盾；④ 大肥鱼没有名字，多个智能体同时干活时分不清谁是谁。
+- 做了什么：`src/adapters/dsh/client.js`
+  - 审批横幅：新增 `approvalDismissed` 状态与 `approvalSig`（`plan.version + blockers[code:node]`），✕ 关闭后同签名不再出现、版本/阻断项变化自动重现；未就绪原因每条附「定位 node」按钮；`fixApproval()` 把用户带到首个缺标准的阶段节点；待审批说明「下方 N 个节点已完成」明确为审批前/旧版本的历史认领，并排除 start 常驻完成节点。
+  - 多智能体桌宠：新增 `mascotMemberAnim(member, summary)`、`mascotMembers(summary, plan)`；每个活跃节点一条鱼，同一节点取最新触达成员，无活跃节点退化为单鱼（fishNodeId，全完成后落 goal）；鱼下方画 `.gn-fish-tag` 圆角名字框（成员色、≤6 字截断）；`_internal` 导出这两个纯函数。
+  - 测试：`tests/dsh.test.js` 新增「dsh sidebar 桌宠：每个活跃节点一条鱼，带成员名字与状态动画」；全套 160 tests / 160 pass。
+  - 数据：`tasks/migrate-dogfood.mjs` 把仓库自带 `.goalnav` 的 v1 计划 n2 补上 criteria ['sc1'] → 提交 v2 → 审批，修复本地「已完成但待审批」的真实数据。
+- 怎么验证：`node --check src/adapters/dsh/client.js` 通过；`node --test` → 160 tests / 160 pass / 0 fail（20.6s）；独立无头 Edge 预览（`C:\Users\26035\AppData\Local\Temp\gn-preview`，560x1200）用真实 `buildGraph` 负载渲染：两条活跃鱼名字框「研究员」「验收员」清晰、待审批 banner 按钮「批准并开工」+ ✕ 正常、start 节点不再被误算进已完成说明。截图 `C:\Users\26035\AppData\Local\Temp\gn-preview\preview-two.png`、`preview-pending.png`。
+- 说明：真机 DSH 侧栏需用户 Ctrl+R 刷新后确认（本会话桌面输入仍被拒 HOST_INPUT_DENIED）。README 已同步。

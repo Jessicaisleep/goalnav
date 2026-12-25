@@ -513,6 +513,9 @@ window.__ModuleLoader__.load({
       }
       const pending = (summary?.nodes?.pending ?? []).map((n) => n.id).filter((id) => id !== 'start')
       if (pending.length > 0) return pending[0]
+      const doneIds = (summary?.nodes?.done ?? []).map((n) => n.id)
+      const goalId = (plan?.nodes ?? []).find((n) => n.kind === 'goal')?.id
+      if (goalId && doneIds.includes(goalId)) return goalId
       return (plan?.nodes ?? []).find((n) => n.kind === 'start')?.id ?? null
     }
 
@@ -532,6 +535,63 @@ window.__ModuleLoader__.load({
       if ((nodes.pending ?? []).some((n) => n.kind !== 'start' && n.kind !== 'goal')) return 'work'
       if ((nodes.stale ?? []).length > 0) return 'blocked'
       return 'idle'
+    }
+
+    // 单个团队成员的桌宠动画：看它所在节点的状态，其次看它最近一次动作。
+    function mascotMemberAnim(member, summary) {
+      const nodeStatus = member?.node_status ?? nodeStatusMap(summary)[member?.node] ?? 'pending'
+      if (nodeStatus === 'failed' || member?.status === 'failed' || member?.status === 'invalid') return 'blocked'
+      if (nodeStatus === 'done' || member?.status === 'passed' || member?.status === 'verified') return 'done'
+      if (summary?.approval && !summary?.plan_approved) return 'think'
+      if (nodeStatus === 'stale') return 'blocked'
+      if (nodeStatus === 'active' || nodeStatus === 'pending') return 'work'
+      return 'idle'
+    }
+
+    // 大肥鱼工位：每个「正在干活」的节点各出一条鱼（同一节点取最新触达的成员），
+    // 鱼下方带名字框；没有活跃节点时退化为一条鱼（按全局状态）。多智能体一眼能分清了。
+    function mascotMembers(summary, plan) {
+      const team = Array.isArray(summary?.team) ? summary.team : []
+      const planNodeIds = new Set((plan?.nodes ?? []).map((n) => n.id))
+      const status = nodeStatusMap(summary)
+      const activeByNode = new Map()
+      for (const member of team) {
+        if (!member || !member.node || !planNodeIds.has(member.node)) continue
+        const st = member.node_status ?? status[member.node] ?? 'pending'
+        if (st === 'active') activeByNode.set(member.node, member)
+      }
+      if (activeByNode.size > 0) {
+        return [...activeByNode.values()].map((member) => {
+          const label = memberLabel(member)
+          return {
+            key: member.node,
+            node: member.node,
+            label,
+            anim: mascotMemberAnim(member, summary),
+            color: actorColor(label),
+          }
+        })
+      }
+      const nodeId = fishNodeId(summary, plan)
+      if (!nodeId) return []
+      let owner = null
+      for (let i = team.length - 1; i >= 0; i -= 1) {
+        if (team[i]?.node === nodeId) {
+          owner = team[i]
+          break
+        }
+      }
+      const label = owner ? memberLabel(owner) : '大肥鱼'
+      return [
+        {
+          key: nodeId,
+          node: nodeId,
+          label,
+          anim: mascotState(summary),
+          color: actorColor(label),
+          owner: Boolean(owner),
+        },
+      ]
     }
 
     // —— 布局：分层（最长路径）+ 层内居中，SVG 坐标系单位 = px-ish ——
@@ -837,6 +897,8 @@ window.__ModuleLoader__.load({
 .gn-fish{pointer-events:none;transition:transform .9s cubic-bezier(.34,1.4,.64,1)}
 .gn-fish-fo{pointer-events:none;overflow:visible}
 .gn-fish-video{width:100%;height:100%;display:block;object-fit:contain;pointer-events:none;filter:drop-shadow(0 3px 4px rgba(0,0,0,.16))}
+.gn-fish-tag-bg{stroke:var(--gn-card);stroke-width:1.5}
+.gn-fish-tag-text{font-size:10px;font-weight:600;fill:#fff;font-family:var(--dsw-font-family);pointer-events:none;letter-spacing:.01em}
 .gn-team-badge{pointer-events:none}
 .gn-team-circle{stroke:var(--gn-card);stroke-width:1.5}
 .gn-team-initial{font-size:9px;font-weight:700;fill:#fff;font-family:var(--dsw-font-family);pointer-events:none}
@@ -865,6 +927,11 @@ window.__ModuleLoader__.load({
 .gn-side details.gn-banner summary{cursor:pointer;font-weight:600}
 .gn-approval-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between}
 .gn-approval-row .gn-btn{height:28px;padding:0 10px;font-size:12px}
+.gn-approval-title{display:flex;flex-direction:column;gap:2px;min-width:140px;flex:1 1 auto}
+.gn-approval-actions{display:flex;align-items:center;gap:4px;flex:none}
+.gn-link-btn{display:inline-flex;align-items:center;height:20px;margin-left:6px;padding:0 6px;border-radius:5px;border:none;background:var(--gn-muted);color:var(--gn-fg);font:inherit;font-size:11px;cursor:pointer;vertical-align:middle}
+.gn-link-btn:hover{background:var(--gn-accent)}
+.gn-link-btn:focus-visible{outline:2px solid var(--gn-primary);outline-offset:1px}
 .gn-acc-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:2px 0}
 .gn-acc-mark{flex:none;width:14px;text-align:center;font-weight:700}
 .gn-acc-passed{color:var(--gn-success)}
@@ -1188,6 +1255,7 @@ window.__ModuleLoader__.load({
       const [branchTitle, setBranchTitle] = React.useState('')
       const [branchKind, setBranchKind] = React.useState('step')
       const [armed, setArmed] = React.useState(null)
+      const [approvalDismissed, setApprovalDismissed] = React.useState('')
       const [tick, setTick] = React.useState(0)
 
       const rootRef = React.useRef(rootInput)
@@ -1391,6 +1459,28 @@ window.__ModuleLoader__.load({
         )
       }
 
+      // 审批未就绪时的入口：把用户带到最该修的那个阶段节点（缺验收标准），
+      // 而不是留一个点不动的 disabled 按钮。
+      function fixApproval() {
+        const blockers = summary?.approval?.blockers ?? []
+        const target =
+          blockers.find((b) => b.node && plan?.nodes?.some((n) => n.id === b.node))?.node ??
+          (plan?.nodes ?? []).find((n) => n.kind === 'step')?.id
+        if (target) {
+          setSelection({ kind: 'node', id: target })
+          setArmed(null)
+          setToast({
+            kind: 'warn',
+            text: `为 ${target} 在下方检查器勾选验收标准并保存，审批按钮就会就绪`,
+          })
+        } else {
+          setToast({
+            kind: 'warn',
+            text: '计划未就绪：给每个阶段节点挂上目标标准（至少一个），并确保所有必达标准都被引用',
+          })
+        }
+      }
+
       async function recordAcceptance(nodeId, criterion, passed) {
         const body = { node: nodeId, passed }
         if (criterion !== null && criterion !== undefined) body.criterion = criterion
@@ -1553,9 +1643,9 @@ window.__ModuleLoader__.load({
       function renderGraph() {
         if (!layout) return null
         const teamMap = teamByNode(summary)
-        const fishId = fishNodeId(summary, plan)
-        const fishPos = fishId ? layout.positions[fishId] : null
-        const mascotAnim = mascotState(summary)
+        const fishes = mascotMembers(summary, plan)
+          .map((fish) => ({ ...fish, pos: layout.positions[fish.node] }))
+          .filter((fish) => fish.pos)
         return h(
           'div',
           { className: 'gn-graph-wrap' },
@@ -1702,31 +1792,63 @@ window.__ModuleLoader__.load({
                 ),
               )
             }),
-            fishPos
-              ? h(
+            fishes.map((fish) => {
+              const clip = (function () {
+                const s = String(fish.label ?? '')
+                const arr = Array.from(s)
+                return arr.length > 7 ? `${arr.slice(0, 6).join('')}…` : s
+              })()
+              const tagW = Math.min(86, Math.max(30, Math.ceil((function () {
+                let w = 0
+                for (const ch of Array.from(clip)) w += charWidth(ch, 10)
+                return w
+              })()) + 14))
+              return h(
+                'g',
+                {
+                  key: fish.key,
+                  className: `gn-fish ${fish.owner ? 'gn-fish-member' : 'gn-fish-idle'}`,
+                  style: {
+                    transform: `translate(${fish.pos.x + fish.pos.w + 4}px, ${fish.pos.y + (fish.pos.h - MASCOT_H) / 2}px)`,
+                  },
+                },
+                h('title', null, `${fish.label} 正在 ${fish.node}（${KIND_LABEL[plan?.nodes?.find((n) => n.id === fish.node)?.kind] ?? ''}）`),
+                h(
+                  'foreignObject',
+                  { width: MASCOT_W, height: MASCOT_H, x: 0, y: 0, className: 'gn-fish-fo' },
+                  h('video', {
+                    key: fish.anim,
+                    className: 'gn-fish-video',
+                    src: MASCOT_SRC[fish.anim] || MASCOT_SRC.idle,
+                    autoPlay: true,
+                    loop: true,
+                    muted: true,
+                    playsInline: true,
+                    preload: 'auto',
+                    'aria-hidden': true,
+                  }),
+                ),
+                h(
                   'g',
                   {
-                    className: 'gn-fish',
-                    style: { transform: `translate(${fishPos.x + fishPos.w + 4}px, ${fishPos.y + (fishPos.h - MASCOT_H) / 2}px)` },
+                    className: 'gn-fish-tag',
+                    transform: `translate(${Math.round((MASCOT_W - tagW) / 2)}, ${MASCOT_H + 1})`,
                   },
-                  h('title', null, `大肥鱼正在 ${fishId} 干活`),
+                  h('rect', {
+                    className: 'gn-fish-tag-bg',
+                    width: tagW,
+                    height: 15,
+                    rx: 7.5,
+                    style: { fill: fish.color },
+                  }),
                   h(
-                    'foreignObject',
-                    { width: MASCOT_W, height: MASCOT_H, x: 0, y: 0, className: 'gn-fish-fo' },
-                    h('video', {
-                      key: mascotAnim,
-                      className: 'gn-fish-video',
-                      src: MASCOT_SRC[mascotAnim] || MASCOT_SRC.idle,
-                      autoPlay: true,
-                      loop: true,
-                      muted: true,
-                      playsInline: true,
-                      preload: 'auto',
-                      'aria-hidden': true,
-                    }),
+                    'text',
+                    { className: 'gn-fish-tag-text', x: tagW / 2, y: 10.5, textAnchor: 'middle' },
+                    clip,
                   ),
-                )
-              : null,
+                ),
+              )
+            }),
           ),
         )
       }
@@ -2026,6 +2148,13 @@ window.__ModuleLoader__.load({
       const progress = summary?.progress ?? null
       const approval = summary?.approval ?? null
       const traceChains = Array.isArray(summary?.traceback?.chains) ? summary.traceback.chains : []
+      const approvalBlockers = approval?.blockers ?? []
+      const approvalSig =
+        approval && !approval.approved
+          ? `${plan?.version ?? 0}:${approvalBlockers.map((b) => `${b.code}:${b.node ?? b.criterion ?? ''}`).join(',')}`
+          : ''
+      const approvalBannerVisible = Boolean(approval && !approval.approved && approvalDismissed !== approvalSig)
+      const doneCount = (summary?.nodes?.done ?? []).filter((n) => n.kind !== 'start').length
 
       const pct =
         progress && progress.required > 0
@@ -2206,7 +2335,7 @@ window.__ModuleLoader__.load({
             ? h(
                 React.Fragment,
                 null,
-                approval && !approval.approved
+                approvalBannerVisible
                   ? h(
                       'div',
                       { className: `gn-banner ${approval.ready ? 'gn-warn' : 'gn-error'}` },
@@ -2220,17 +2349,55 @@ window.__ModuleLoader__.load({
                           h(
                             'div',
                             { className: 'gn-approval-row' },
-                            h('strong', null, `计划 v${plan.version} 待人工审批`),
                             h(
-                              'button',
-                              {
-                                className: 'gn-btn gn-primary',
-                                type: 'button',
-                                disabled: saving || !approval.ready,
-                                onClick: () => void approveCurrent(),
-                              },
-                              h(Icon, { name: approval.ready ? 'check' : 'clock', size: 13 }),
-                              !approval.ready ? '未就绪' : saving ? '审批中…' : '批准并开工',
+                              'div',
+                              { className: 'gn-approval-title' },
+                              h('strong', null, `计划 v${plan.version} 待人工审批`),
+                              doneCount > 0
+                                ? h(
+                                    'div',
+                                    { className: 'gn-meta' },
+                                    `下方 ${doneCount} 个节点已完成：来自审批前或旧版本的历史认领，不代表当前版本已获批准。`,
+                                  )
+                                : null,
+                            ),
+                            h(
+                              'div',
+                              { className: 'gn-approval-actions' },
+                              approval.ready
+                                ? h(
+                                    'button',
+                                    {
+                                      className: 'gn-btn gn-primary',
+                                      type: 'button',
+                                      disabled: saving,
+                                      onClick: () => void approveCurrent(),
+                                    },
+                                    h(Icon, { name: 'check', size: 13 }),
+                                    saving ? '审批中…' : '批准并开工',
+                                  )
+                                : h(
+                                    'button',
+                                    {
+                                      className: 'gn-btn',
+                                      type: 'button',
+                                      disabled: saving,
+                                      onClick: fixApproval,
+                                    },
+                                    h(Icon, { name: 'list', size: 13 }),
+                                    '去修正',
+                                  ),
+                              h(
+                                'button',
+                                {
+                                  className: 'gn-icon-btn',
+                                  type: 'button',
+                                  title: '关闭这条提示（顶部仍显示待审批）',
+                                  'aria-label': '关闭审批提示',
+                                  onClick: () => setApprovalDismissed(approvalSig),
+                                },
+                                h(Icon, { name: 'x', size: 13 }),
+                              ),
                             ),
                           ),
                           approval.ready
@@ -2242,8 +2409,26 @@ window.__ModuleLoader__.load({
                             : h(
                                 'ul',
                                 { className: 'gn-reasons' },
-                                (approval.blockers ?? []).map((b, i) =>
-                                  h('li', { key: i }, b.message ?? b.code ?? JSON.stringify(b)),
+                                approvalBlockers.map((b, i) =>
+                                  h(
+                                    'li',
+                                    { key: i },
+                                    b.message ?? b.code ?? JSON.stringify(b),
+                                    b.node
+                                      ? h(
+                                          'button',
+                                          {
+                                            className: 'gn-link-btn',
+                                            type: 'button',
+                                            onClick: () => {
+                                              setSelection({ kind: 'node', id: b.node })
+                                              setArmed(null)
+                                            },
+                                          },
+                                          `定位 ${b.node}`,
+                                        )
+                                      : null,
+                                  ),
                                 ),
                               ),
                         ),
@@ -2522,6 +2707,8 @@ window.__ModuleLoader__.load({
         teamByNode,
         fishNodeId,
         mascotState,
+        mascotMemberAnim,
+        mascotMembers,
         selectSessionDirectory,
         graphUrl,
       },

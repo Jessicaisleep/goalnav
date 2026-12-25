@@ -79,7 +79,7 @@ pnpm run eval                               # 重建后的种子集评测，过�
 ### DSH 安装
 
 - 插件源码在 [src/adapters/dsh](src/adapters/dsh/)（`dsh-goalnav`）；在 DSH 的 Plugins → Add plugin 面板以本地目录方式安装，选 `src/adapters/dsh`；或在开发 checkout 中把该目录作为本地 bundle 加载。
-- 插件注册 8 个核心 Agent 工具（`init/submit_plan/claim/observe/status/next/approve/accept`），设置页 `GoalNav` 区块 5s 轮询 `/goalnav/summary`，**右侧栏标签页「GoalNav」**是完整的拓扑编辑器（点击节点/边选中；底部检查器改标题、类型、标准；＋节点/＋连线/拖动 ⇄ 翻转边/删除；每次改动走 `POST /goalnav/plan`）。拓扑上显示**团队成员徽章**（按 `member` 区分，如子智能体名）与**大肥鱼**（当前活跃节点/下一待办的工位）。路由/预测/导出等完整能力走 CLI 或 MCP 的 12 工具。侧栏视觉采用 shadcn/ui 语义 token（映射 DSH 主题变量）+ Lucide 内联图标；大肥鱼按状态播放 5 段透明 webm（待命 / 干活 / 完成 / 受阻 / 思考）；5 段视频以 data URI 内嵌在 client.js（约 1.1 MB，不依赖宿主资产路由，旧宿主进程也能显示），同源 `/goalnav/asset/dafeiyu/<state>.webm` 路由仍保留（素材署名见 [assets/NOTICE.md](src/adapters/dsh/assets/NOTICE.md)）；预览截图 [docs/screenshot-sidebar.png](docs/screenshot-sidebar.png)。
+- 插件注册 8 个核心 Agent 工具（`init/submit_plan/claim/observe/status/next/approve/accept`），设置页 `GoalNav` 区块 5s 轮询 `/goalnav/summary`，**右侧栏标签页「GoalNav」**是完整的拓扑编辑器（点击节点/边选中；底部检查器改标题、类型、标准；＋节点/＋连线/拖动 ⇄ 翻转边/删除；每次改动走 `POST /goalnav/plan`）。拓扑上显示**团队成员徽章**（按 `member` 区分，如子智能体名）与**大肥鱼**（每个活跃节点一条鱼、鱼下方带成员名字框；无活跃节点时落在下一待办/目标）。审批横幅未就绪时给出阻断原因与「定位」按钮，并提供「去修正」直达缺标准的节点；已就绪时直接「批准并开工」；横幅可点 ✕ 收起（顶部仍显示待审批标签），换版本/改阻断项后会重新出现。路由/预测/导出等完整能力走 CLI 或 MCP 的 12 工具。侧栏视觉采用 shadcn/ui 语义 token（映射 DSH 主题变量）+ Lucide 内联图标；大肥鱼按状态播放 5 段透明 webm（待命 / 干活 / 完成 / 受阻 / 思考）；5 段视频以 data URI 内嵌在 client.js（约 1.1 MB，不依赖宿主资产路由，旧宿主进程也能显示），同源 `/goalnav/asset/dafeiyu/<state>.webm` 路由仍保留（素材署名见 [assets/NOTICE.md](src/adapters/dsh/assets/NOTICE.md)）；预览截图 [docs/screenshot-sidebar.png](docs/screenshot-sidebar.png)。
 - 需要 `engines.dsh` 兼容（`>=0.2.1-rc.1 <0.4.0-0`）；不兼容时请升级 DSH 或改用 MCP。
 
 ### Claude Code / 其他宿主

@@ -291,6 +291,95 @@ test('dsh-goalnav client helpers: team badges and mascot post', async () => {
   );
 });
 
+test('dsh sidebar 桌宠：每个活跃节点一条鱼，带成员名字与状态动画', async () => {
+  globalThis.window = { __ModuleLoader__: { load(def) { globalThis.__dshDef = def } } };
+  let def;
+  const prev = globalThis.__dshDef;
+  try {
+    await import(`../src/adapters/dsh/client.js?t=${Date.now()}`);
+    def = globalThis.__dshDef;
+  } finally {
+    if (prev === undefined) delete globalThis.__dshDef;
+  }
+  const plugin = def.factory((name) => (name === 'react' ? { createElement() {} } : {}));
+  const { mascotMembers, mascotMemberAnim } = plugin._internal;
+  const plan = {
+    nodes: [
+      { id: 'start', kind: 'start' },
+      { id: 'n1', kind: 'step' },
+      { id: 'n2', kind: 'step' },
+      { id: 'goal', kind: 'goal' },
+    ],
+  };
+  const summary = {
+    nodes: {
+      active: [{ id: 'n1' }, { id: 'n2' }],
+      pending: [{ id: 'goal', kind: 'goal' }],
+      done: [{ id: 'start' }],
+      stale: [],
+      failed: [],
+    },
+    team: [
+      { label: '研究员', member: '研究员', actor: 'subagent', node: 'n1', kind: 'claim' },
+      { label: '旧研究员', member: '旧研究员', actor: 'subagent', node: 'n1', kind: 'claim' },
+      { label: '验收员', member: '验收员', actor: 'subagent', node: 'n2', kind: 'acceptance' },
+    ],
+  };
+  const fishes = mascotMembers(summary, plan);
+  assert.deepEqual(
+    fishes.map((f) => [f.node, f.label]),
+    [
+      ['n1', '旧研究员'],
+      ['n2', '验收员'],
+    ],
+  );
+  assert.equal(fishes.every((f) => f.anim === 'work'), true);
+  assert.match(fishes[0].color, /^#[0-9a-f]{6}$/i);
+
+  // 没有活跃节点 → 退化为一条鱼：落点按 fishNodeId，标签取该节点最近成员，没有则「大肥鱼」
+  const idle = mascotMembers(
+    {
+      nodes: { active: [], pending: [{ id: 'n1', kind: 'step' }], done: [{ id: 'start' }], stale: [], failed: [] },
+      team: [{ label: '研究员', member: '研究员', node: 'n1', kind: 'claim' }],
+    },
+    plan,
+  );
+  assert.equal(idle.length, 1);
+  assert.equal(idle[0].node, 'n1');
+  assert.equal(idle[0].label, '研究员');
+  assert.equal(idle[0].owner, true);
+
+  assert.equal(
+    mascotMembers(
+      { nodes: { active: [], pending: [{ id: 'n1', kind: 'step' }], done: [], stale: [], failed: [] }, team: [] },
+      plan,
+    )[0].label,
+    '大肥鱼',
+  );
+
+  // 单个成员的动画：节点失败/受阻 → blocked；完成/验收通过 → done；待审批 → think；干活 → work
+  assert.equal(mascotMemberAnim({ node: 'n1' }, { nodes: { failed: [{ id: 'n1' }] } }), 'blocked');
+  assert.equal(mascotMemberAnim({ node: 'n1' }, { nodes: { done: [{ id: 'n1' }] } }), 'done');
+  assert.equal(
+    mascotMemberAnim(
+      { node: 'n1', status: 'verified' },
+      { nodes: { active: [{ id: 'n1' }] } },
+    ),
+    'done',
+  );
+  assert.equal(
+    mascotMemberAnim(
+      { node: 'n1' },
+      { nodes: { active: [{ id: 'n1' }] }, approval: { ready: true }, plan_approved: null },
+    ),
+    'think',
+  );
+  assert.equal(
+    mascotMemberAnim({ node: 'n1' }, { nodes: { active: [{ id: 'n1' }] }, plan_approved: { version: 1 } }),
+    'work',
+  );
+});
+
 async function invokeRoute(route, request) {
   if (request.body !== undefined) {
     const buffer = Buffer.isBuffer(request.body) ? request.body : Buffer.from(String(request.body));
