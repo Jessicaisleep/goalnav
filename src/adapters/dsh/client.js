@@ -25,12 +25,12 @@ window.__ModuleLoader__.load({
     const TAB_ID = 'dsh-goalnav'
     const TAB_KIND = 'goalnav'
     const NODE_W = 176
-    const NODE_GAP_X = 20
+    const NODE_GAP_X = 84
     const NODE_GAP_Y = 54
     const MARGIN = 20
     const MASCOT_W = 68
     const MASCOT_H = 70
-    const TOP_MARGIN = MASCOT_H + 6
+    const MASCOT_PAD = MASCOT_W + 8
     const MAX_TITLE_LINES = 3
 
     /* 大肥鱼（CC BY-NC 4.0，见 assets/NOTICE.md）：内嵌为 data URI，不依赖运行时路由
@@ -613,13 +613,14 @@ window.__ModuleLoader__.load({
         return count * nodeW + Math.max(0, count - 1) * NODE_GAP_X
       })
       const contentW = Math.max(nodeW, ...widths)
-      const canvasW = Math.max(360, contentW + MARGIN * 2)
+      const canvasW = Math.max(360, contentW + MARGIN * 2 + MASCOT_PAD)
+      const usableW = canvasW - MARGIN * 2 - MASCOT_PAD
       const positions = {}
-      let y = TOP_MARGIN
+      let y = MARGIN
       for (const layer of layerKeys) {
         const row = byLayer.get(layer)
         const rowW = row.length * nodeW + Math.max(0, row.length - 1) * NODE_GAP_X
-        let x = (canvasW - rowW) / 2
+        let x = MARGIN + (usableW - rowW) / 2
         let rowH = 0
         for (const item of row) {
           positions[item.node.id] = item
@@ -794,8 +795,8 @@ window.__ModuleLoader__.load({
 .gn-toolbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:none}
 .gn-toolbar .gn-btn{height:30px;padding:0 10px;font-size:12px}
 .gn-toolbar-hint{margin-left:auto;color:var(--gn-subtle);font-size:11px;line-height:16px;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
-.gn-graph-wrap{flex:none;border:1px solid var(--gn-border);border-radius:calc(var(--gn-radius) + 4px);overflow:hidden;background:var(--gn-card);box-shadow:var(--gn-shadow-xs)}
-.gn-graph{display:block;width:100%;height:auto;user-select:none;touch-action:none}
+.gn-graph-wrap{flex:none;border:1px solid var(--gn-border);border-radius:calc(var(--gn-radius) + 4px);overflow:auto;background:var(--gn-card);box-shadow:var(--gn-shadow-xs)}
+.gn-graph{display:block;margin:0 auto;max-width:none;user-select:none;touch-action:none}
 .gn-edge-line{fill:none;stroke:color-mix(in oklab,var(--gn-muted-fg) 55%,transparent);stroke-width:1.6;transition:stroke .12s,opacity .12s}
 .gn-edge-hit{fill:none;stroke:transparent;stroke-width:18;pointer-events:stroke;cursor:pointer}
 .gn-edge:hover .gn-edge-line{stroke:var(--gn-fg)}
@@ -842,16 +843,18 @@ window.__ModuleLoader__.load({
 .gn-team-bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:10px;line-height:14px;color:var(--gn-muted-fg);padding:0 2px}
 .gn-team-chip{display:inline-flex;gap:4px;align-items:center;padding:2px 6px;border-radius:999px;background:var(--gn-muted)}
 .gn-team-chip i{display:inline-block;width:7px;height:7px;border-radius:50%}
-.gn-insp{flex:none;margin:0 10px 10px;padding:12px 14px 14px;border:1px solid var(--gn-border);border-radius:calc(var(--gn-radius) + 4px);background:var(--gn-card);display:flex;flex-direction:column;gap:10px;box-shadow:var(--gn-shadow-md);max-height:56%;overflow:auto}
+.gn-insp{position:absolute;left:10px;right:10px;bottom:10px;z-index:6;padding:12px 14px 14px;border:1px solid var(--gn-border);border-radius:calc(var(--gn-radius) + 4px);background:var(--gn-card);display:flex;flex-direction:column;gap:10px;box-shadow:var(--gn-shadow-md);max-height:58%;overflow:auto}
 .gn-insp-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .gn-insp-title{font-weight:600;font-size:12.5px;letter-spacing:-.005em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gn-section{display:flex;flex-direction:column;gap:6px}
 .gn-section-title{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;color:var(--gn-muted-fg);letter-spacing:.02em}
 .gn-field{display:flex;flex-direction:column;gap:4px}
 .gn-field>label{font-size:11px;font-weight:500;color:var(--gn-muted-fg)}
-.gn-field input:not([type="checkbox"]),.gn-field select{height:32px;padding:0 9px;border:1px solid var(--gn-border);border-radius:calc(var(--gn-radius) - 2px);background:var(--gn-card);color:var(--gn-fg);font-family:inherit;font-size:12px;line-height:17px;box-sizing:border-box;width:100%;box-shadow:var(--gn-shadow-xs);outline:none;transition:border-color .12s,box-shadow .12s}
-.gn-field input:not([type="checkbox"]):focus,.gn-field select:focus{border-color:var(--gn-ring);box-shadow:0 0 0 3px color-mix(in oklab,var(--gn-primary) 14%,transparent)}
-.gn-field input:disabled,.gn-field select:disabled{opacity:.6}
+.gn-field input:not([type="checkbox"]),.gn-field select,.gn-field textarea{min-height:32px;padding:0 9px;border:1px solid var(--gn-border);border-radius:calc(var(--gn-radius) - 2px);background:var(--gn-card);color:var(--gn-fg);font-family:inherit;font-size:12px;line-height:17px;box-sizing:border-box;width:100%;box-shadow:var(--gn-shadow-xs);outline:none;transition:border-color .12s,box-shadow .12s}
+.gn-field input:not([type="checkbox"]),.gn-field select{height:32px}
+.gn-field textarea{height:auto;min-height:64px;padding:7px 9px;line-height:18px;resize:vertical;white-space:pre-wrap;overflow-wrap:anywhere}
+.gn-field input:not([type="checkbox"]):focus,.gn-field select:focus,.gn-field textarea:focus{border-color:var(--gn-ring);box-shadow:0 0 0 3px color-mix(in oklab,var(--gn-primary) 14%,transparent)}
+.gn-field input:disabled,.gn-field select:disabled,.gn-field textarea:disabled{opacity:.6}
 .gn-inline-row{display:flex;gap:6px;align-items:center}
 .gn-inline-row input:not([type="checkbox"]){flex:1 1 90px;min-width:0;width:auto}
 .gn-inline-row select{flex:none;width:auto}
@@ -875,11 +878,14 @@ window.__ModuleLoader__.load({
 
 
     function ensureStyle() {
-      if (document.getElementById(STYLE_ID)) return
-      const tag = document.createElement('style')
-      tag.id = STYLE_ID
-      tag.textContent = CSS
-      document.head.appendChild(tag)
+      let tag = document.getElementById(STYLE_ID)
+      if (!tag) {
+        tag = document.createElement('style')
+        tag.id = STYLE_ID
+        document.head.appendChild(tag)
+      }
+      // HMR 热重载时插件客户端会重新执行，但页面里的 style 标签还在：内容变了也要覆盖更新。
+      if (tag.textContent !== CSS) tag.textContent = CSS
     }
 
     /* ── 设置页（只读摘要，原功能） ─────────────────────────────────────── */
@@ -1204,6 +1210,7 @@ window.__ModuleLoader__.load({
       const layoutRef = React.useRef(layout)
       layoutRef.current = layout
       const svgRef = React.useRef(null)
+      const inspRef = React.useRef(null)
 
       const load = React.useCallback(async (silent = false) => {
         if (!silent) setLoading(true)
@@ -1558,6 +1565,9 @@ window.__ModuleLoader__.load({
               ref: svgRef,
               className: 'gn-graph',
               viewBox: `0 0 ${layout.width} ${layout.height}`,
+              width: layout.width,
+              height: layout.height,
+              style: { maxWidth: 'none' },
               preserveAspectRatio: 'xMidYMin meet',
               onClick: onCanvasClick,
               role: 'img',
@@ -1590,6 +1600,7 @@ window.__ModuleLoader__.load({
               return h(
                 'g',
                 { key: edge.key, className: `gn-edge ${sel ? 'gn-sel' : ''}` },
+                h('title', null, `边 ${edge.from} → ${edge.to}：点击选中后可翻转或删除`),
                 h('path', { className: 'gn-edge-line', d: edge.d, markerEnd: 'url(#gn-arrow)' }),
                 h('path', {
                   className: 'gn-edge-hit',
@@ -1696,7 +1707,7 @@ window.__ModuleLoader__.load({
                   'g',
                   {
                     className: 'gn-fish',
-                    style: { transform: `translate(${fishPos.x + fishPos.w - MASCOT_W}px, ${fishPos.y - MASCOT_H - 4}px)` },
+                    style: { transform: `translate(${fishPos.x + fishPos.w + 4}px, ${fishPos.y + (fishPos.h - MASCOT_H) / 2}px)` },
                   },
                   h('title', null, `大肥鱼正在 ${fishId} 干活`),
                   h(
@@ -1751,17 +1762,16 @@ window.__ModuleLoader__.load({
             h(
               'div',
               { className: 'gn-field' },
-              h('label', null, '标题'),
-              h('input', {
+              h('label', null, '节点原文（标题；节点框内为缩略显示）'),
+              h('textarea', {
+                rows: Math.min(8, Math.max(2, String(draft?.title ?? node.title ?? '').split('\n').reduce((n, seg) => n + Math.max(1, Math.ceil(seg.length / 22)), 0))),
                 value: draft?.title ?? node.title ?? '',
                 disabled: saving,
-                'aria-label': '节点标题',
+                'aria-label': '节点标题原文',
+                title: '完整原文（可换行），节点框内只显示最多三行缩略',
                 onChange: (event) => {
                   setDraft({ ...(draft ?? { title: node.title, kind: node.kind, criteria: node.criteria ?? [] }), title: event.target.value })
                   setDraftDirty(true)
-                                },
-                onKeyDown: (event) => {
-                  if (event.key === 'Enter') void saveNodeEdit(node)
                 },
               }),
             ),
@@ -2326,7 +2336,7 @@ window.__ModuleLoader__.load({
                     'span',
                     { className: 'gn-toolbar-hint' },
                     h(Icon, { name: 'flip', size: 11 }),
-                    '点选编辑 · 拖 ⇄ 翻转',
+                    '点选改删 · 拖 ⇄ 翻转',
                   ),
                 ),
                 linkMode
@@ -2410,7 +2420,7 @@ window.__ModuleLoader__.load({
               )
             : null,
         ),
-        initialized && plan ? renderInspector() : null,
+        selection && plan ? h('div', { ref: inspRef }, renderInspector()) : null,
       )
     }
 

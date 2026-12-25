@@ -354,3 +354,15 @@
 - 做了什么：`client.js` 顶部新增 `MASCOT_W=68`、`MASCOT_H=70`、`TOP_MARGIN=MASCOT_H+6`；`layoutGraph` 首行 `y` 从 `MARGIN` 改为 `TOP_MARGIN`；鱼定位改为 `translate(fishPos.x + fishPos.w - MASCOT_W, fishPos.y - MASCOT_H - 4)`，即完全浮在节点框上方 4px、右对齐节点右缘，不进入节点框、不遮文字；`foreignObject` 尺寸改用常量。未改节点宽度/文字换行/评分标准位置，也未采纳节点内右侧工位方案（用户否决）。
 - 怎么验证：`node --check src/adapters/dsh/client.js` 通过；`node --test` → 158 tests / 158 pass / 0 fail（20.5s）；同步到独立无头 Edge 预览（560x1200，`preview-wide.html`，`--headless=old` + `--virtual-time-budget=5000`）重渲染 `preview-fish-outside.png`（79696 B），目视确认大肥鱼完整显示在顶部节点框上方、无裁切、不遮挡节点内任何文字；截图已覆盖 `docs/screenshot-sidebar.png`。
 - 说明：独立预览仍不能替代 DSH 真机，真机效果需用户在 DSH 刷新后确认。
+
+## 2026-12-25 · 侧栏迭代：大肥鱼移到节点右侧、节点原文编辑/删除、连线删除、多节点滚动
+
+- 用户反馈（m05537 等）：大肥鱼不能放在节点框里（会盖住文字），也不能放在节点上方（上下相邻节点时 AI 到底在哪个节点分不清），要放节点框外左侧或右侧；另外节点里的文字是缩写，点节点要看原文并修改、删除；连线既然能连也要能删；步骤多了保持节点大小 + 滚动，不要缩放。
+- 做了什么：`src/adapters/dsh/client.js`
+  - `MASCOT_W=68`、`MASCOT_H=70`、`MASCOT_PAD=MASCOT_W+8`；`layoutGraph` 画布宽 `contentW + MARGIN*2 + MASCOT_PAD`，节点水平居中于 `MARGIN + (usableW-rowW)/2`；鱼定位 `translate(fishPos.x + fishPos.w + 4, fishPos.y + (fishPos.h-MASCOT_H)/2)`，在节点框右侧、垂直居中、不进框不遮字。
+  - 图容器 `.gn-graph-wrap` 改 `overflow:auto`，`.gn-graph` 显式 `width/height`（`max-width:none`），节点固定 176px 宽不随容器缩放，多节点滚动查看（19 节点预览验证）。
+  - 节点检查器：标题由 `<input>` 改为 `<textarea>`（完整原文自动换行显示、可改；label「节点原文（标题；节点框内为缩略显示）」），保存修改/删除节点保留（start/goal 不可删、二次确认 armed）；边通过 `gn-edge-hit`（stroke-width 18）点选，检查器提供「翻转方向」「删除边」（二次确认）；工具栏提示改「点选改删 · 拖 ⇄ 翻转」。
+  - 检查器改底部浮层：`.gn-insp{position:absolute;left:10px;right:10px;bottom:10px;z-index:6;max-height:58%;overflow:auto}`，移除打开时 `scrollIntoView` 的 effect —— 之前检查器是 `.gn-side-body` 的 flex 兄弟，打开后把图挤到只剩工具栏高度。
+  - `ensureStyle()`：页面里已有 `<style id="gn-style">` 时若 `textContent !== CSS` 就覆盖更新 —— 修复 HMR 热重载后旧 CSS 残留（旧 `width:100%` 把 SVG 拉伸约 1.86 倍、鱼被裁）。
+- 怎么验证：`node --check src/adapters/dsh/client.js` 通过；`node --test` → 158 tests / 158 pass / 0 fail（21.3s）；真机 DSH（pid 6528，hwnd 1771714，maximum 后 2560x1390）Ctrl+R 刷新后截图目视：大肥鱼在节点框右侧完整显示、节点尺寸固定、图正常；点击边 start→n1 弹出浮层检查器「边 start → n1 / 翻转方向 / 删除边」且图仍可见；点击节点 n2 弹出浮层检查器，textarea 显示完整原文「落盘文档并生成离线视图」，成功标准 sc1、阶段验收、保存修改/删除节点均可见。真机截图裁剪保存为 `docs/screenshot-sidebar-inspector.png`（600x839）。
+- 备注：真机点击期间窗口被最大化为 2560x1390（屏幕缩放 0.625），坐标换算按最大化后为准；独立预览数据仍是旧 v1 计划（n2 缺验收标准），红 banner 为数据问题非 UI bug。
