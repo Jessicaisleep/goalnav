@@ -79,7 +79,7 @@ pnpm run eval                               # 重建后的种子集评测，过�
 ### DSH 安装
 
 - 插件源码在 [src/adapters/dsh](src/adapters/dsh/)（`dsh-goalnav`）；在 DSH 的 Plugins → Add plugin 面板以本地目录方式安装，选 `src/adapters/dsh`；或在开发 checkout 中把该目录作为本地 bundle 加载。
-- 插件注册 8 个核心 Agent 工具（`init/submit_plan/claim/observe/status/next/approve/accept`），设置页 `GoalNav` 区块 5s 轮询 `/goalnav/summary`，**右侧栏标签页「GoalNav」**是完整的拓扑编辑器（点击节点/边选中；底部检查器改标题、类型、标准；＋节点/＋连线/拖动 ⇄ 翻转边/删除；每次改动走 `POST /goalnav/plan`）。拓扑上显示**团队成员徽章**（按 `member` 区分，如子智能体名）与**大肥鱼**（当前活跃节点/下一待办的工位）。路由/预测/导出等完整能力走 CLI 或 MCP 的 12 工具。
+- 插件注册 8 个核心 Agent 工具（`init/submit_plan/claim/observe/status/next/approve/accept`），设置页 `GoalNav` 区块 5s 轮询 `/goalnav/summary`，**右侧栏标签页「GoalNav」**是完整的拓扑编辑器（点击节点/边选中；底部检查器改标题、类型、标准；＋节点/＋连线/拖动 ⇄ 翻转边/删除；每次改动走 `POST /goalnav/plan`）。拓扑上显示**团队成员徽章**（按 `member` 区分，如子智能体名）与**大肥鱼**（当前活跃节点/下一待办的工位）。路由/预测/导出等完整能力走 CLI 或 MCP 的 12 工具。侧栏视觉采用 shadcn/ui 语义 token（映射 DSH 主题变量）+ Lucide 内联图标，大肥鱼 GIF 以 data URI 内嵌（不依赖资产路由）；预览截图 [docs/screenshot-sidebar.png](docs/screenshot-sidebar.png)。
 - 需要 `engines.dsh` 兼容（`>=0.2.1-rc.1 <0.4.0-0`）；不兼容时请升级 DSH 或改用 MCP。
 
 ### Claude Code / 其他宿主

@@ -334,3 +334,9 @@
 - 做了什么：`git push origin main`（a096ef3）、tag `v0.4.0` 推送、GitHub Release `v0.4.0` 创建、`npm publish goalnav@0.4.0`（42 文件 / 216.7 kB / shasum 55f548db…）并等 registry 生效（`dist-tags.latest = 0.4.0`）；`docs/release-v0.4.0.md`；GitHub Issues #2/#3/#5/#6/#7/#8/#9 评论并关闭，#4（DSH 侧栏真机验收）与 #10（父目标）保留开启。
 - 怎么验证：`npx -y goalnav@0.4.0 --version` → `0.4.0`；`npm view goalnav dist-tags versions --json` 含 0.4.0 且 latest=0.4.0；GitHub Release URL 可访问；#4/#10 的阻塞原因已写入评论。
 - 阻塞：`GET http://127.0.0.1:55462/goalnav/summary` 直连返回 401（需要 DSH 会话鉴权），无法在会话外完成侧栏实测；GCM 在非交互环境取凭据会挂起（已改用 Credential Manager P/Invoke 读取，凭据未打印）。
+
+## 2026-12-25 · 侧栏 UI 重做与大肥鱼破图修复
+
+- 做了什么：① 侧栏视觉重构为 shadcn/ui 语义 token（OKLCH 状态色 + DSH 变量回退）+ Lucide 风格内联 SVG 图标（`ICONS` / `Icon` 组件，26 个图标路径，无外部依赖）；重排头部（品牌图标 + 版本/审批/覆盖/推进 pill）、目标覆盖进度条、根目录输入行、批准/验收/倒查 banner、工具栏（＋节点 / 连线）、拓扑图、图例、团队条、页脚。② 大肥鱼改为内嵌 base64 data URI（64x64、10 帧、100ms，32 KB；原 96x96x20 帧 104 KB），SVG `<image>` 不再依赖 `/goalnav/asset/dafeiyu`，修复破图。③ 检查器按钮统一加图标（通过/未通过/保存/删除/翻转/分支/关闭）。④ `docs/screenshot-sidebar.png`、`docs/screenshot-sidebar-inspector.png` 为无头 Edge + React UMD 渲染真实 `GET /goalnav/plan` 负载的独立预览截图。
+- 怎么验证：`node --check src/adapters/dsh/client.js` 通过；`node --test` → 158 tests / 158 pass / 0 fail（21s）；独立预览（390/500px 宽 + 380px 侧栏）渲染了 v1 计划的头部/审批 banner/4 节点拓扑/大肥鱼/团队/页脚，点击节点后检查器渲染出标题/类型/成功标准/验收按钮/保存/删除/分支；未发现 JSX 运行时错误。
+- 阻塞/说明：独立预览不能替代 DSH 真机；DSH 桌面窗口输入仍被拒，真机由用户刷新页面后确认。预览中 live 项目仍显示 `stage "n2" … has no acceptance criteria`（数据问题，用户在侧栏给 n2 勾 sc1 保存或跑 `goalnav accept` 即可）。
