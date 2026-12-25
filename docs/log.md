@@ -340,3 +340,9 @@
 - 做了什么：① 侧栏视觉重构为 shadcn/ui 语义 token（OKLCH 状态色 + DSH 变量回退）+ Lucide 风格内联 SVG 图标（`ICONS` / `Icon` 组件，26 个图标路径，无外部依赖）；重排头部（品牌图标 + 版本/审批/覆盖/推进 pill）、目标覆盖进度条、根目录输入行、批准/验收/倒查 banner、工具栏（＋节点 / 连线）、拓扑图、图例、团队条、页脚。② 大肥鱼改为内嵌 base64 data URI（64x64、10 帧、100ms，32 KB；原 96x96x20 帧 104 KB），SVG `<image>` 不再依赖 `/goalnav/asset/dafeiyu`，修复破图。③ 检查器按钮统一加图标（通过/未通过/保存/删除/翻转/分支/关闭）。④ `docs/screenshot-sidebar.png`、`docs/screenshot-sidebar-inspector.png` 为无头 Edge + React UMD 渲染真实 `GET /goalnav/plan` 负载的独立预览截图。
 - 怎么验证：`node --check src/adapters/dsh/client.js` 通过；`node --test` → 158 tests / 158 pass / 0 fail（21s）；独立预览（390/500px 宽 + 380px 侧栏）渲染了 v1 计划的头部/审批 banner/4 节点拓扑/大肥鱼/团队/页脚，点击节点后检查器渲染出标题/类型/成功标准/验收按钮/保存/删除/分支；未发现 JSX 运行时错误。
 - 阻塞/说明：独立预览不能替代 DSH 真机；DSH 桌面窗口输入仍被拒，真机由用户刷新页面后确认。预览中 live 项目仍显示 `stage "n2" … has no acceptance criteria`（数据问题，用户在侧栏给 n2 勾 sc1 保存或跑 `goalnav accept` 即可）。
+
+## 2026-12-25 · 大肥鱼改为桌宠五态透明动画
+
+- 做了什么：用户指出侧栏大肥鱼 GIF 不行，要求用 `E:\DSHWORK\桌宠调研\01-独立端桌宠-3只` 里的大肥鱼动画。从 dsh-pet 0.7.0 `resources/app.asar` 的 `assets/webm/` 导出 5 段动画（待机呼吸休闲、忙碌点按、雀跃庆祝、垂头叹气冒汗、思考冒泡），ffmpeg 裁剪 160x165 @24fps → VP9 + ALPHA_MODE=1（CRF 36，约 77–192 KB，共 806 KB），落盘 `src/adapters/dsh/assets/dafeiyu-{idle,work,done,blocked,think}.webm`，删旧 GIF。`index.js` 改为 5 条同源路由 `/goalnav/asset/dafeiyu/<state>.webm`；`client.js` 删内嵌 GIF，新增 `mascotState(summary)`（失败→受阻；全完成→完成；未批准→思考；活跃/有待办→干活；否则待命）并用 SVG `<foreignObject><video autoplay loop muted playsinline>` 播放；页头、`_internal` 导出同步更新。`tests/dsh.test.js` 覆盖 9 条路由、webm 魔数/类型与五态判定。NOTICE.md 更新为 dsh-pet 来源与 CC BY-NC-SA 4.0 署名；README 描述更新；重生成 `docs/screenshot-sidebar.png`（560x1200 独立预览）。
+- 怎么验证：`node --check src/adapters/dsh/client.js` 与 `index.js` 通过；`node --test` → 158 tests / 158 pass / 0 fail（20.4 s）；ffprobe 确认 5 段均 VP9 160x165 24fps ALPHA_MODE=1；无头 Edge（`--headless=old`）经本地静态预览（http://127.0.0.1:8765，模拟 `/goalnav/asset/dafeiyu/*.webm`）渲染，截图里大肥鱼透明显示在节点右上角、无破图、无黑底。
+- 阻塞/说明：独立预览不能替代 DSH 真机（桌面窗口输入仍被拒）；DSH 刷新后请用户确认。预览数据仍是旧 v1（n2 缺验收标准），红 banner 属数据非 UI bug。

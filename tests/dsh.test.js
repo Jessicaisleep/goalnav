@@ -77,10 +77,20 @@ test('dsh-goalnav registers 8 tools and the summary + plan routes', () => {
       'goalnav_submit_plan',
     ],
   );
-  assert.equal(routes.length, 5);
+  assert.equal(routes.length, 9);
   assert.deepEqual(
     routes.map((r) => r.path),
-    ['/goalnav/summary', '/goalnav/plan', '/goalnav/approve', '/goalnav/accept', '/goalnav/asset/dafeiyu'],
+    [
+      '/goalnav/summary',
+      '/goalnav/plan',
+      '/goalnav/approve',
+      '/goalnav/accept',
+      '/goalnav/asset/dafeiyu/idle.webm',
+      '/goalnav/asset/dafeiyu/work.webm',
+      '/goalnav/asset/dafeiyu/done.webm',
+      '/goalnav/asset/dafeiyu/blocked.webm',
+      '/goalnav/asset/dafeiyu/think.webm',
+    ],
   );
   assert.ok(routes.every((r) => r.kind === 'exact'));
 });
@@ -196,28 +206,28 @@ test('dsh-goalnav route serves same-origin summary JSON', async () => {
 
 test('dsh-goalnav serves the mascot asset same-origin only', async () => {
   const { routes } = makeHost();
-  const asset = routes.find((r) => r.path === '/goalnav/asset/dafeiyu');
+  const asset = routes.find((r) => r.path === '/goalnav/asset/dafeiyu/idle.webm');
   assert.ok(asset);
   const ok = await invokeRoute(asset, {
     method: 'GET',
-    url: '/goalnav/asset/dafeiyu',
+    url: '/goalnav/asset/dafeiyu/idle.webm',
     headers: { host: '127.0.0.1:65523', 'sec-fetch-site': 'same-origin' },
   });
   assert.equal(ok.status, 200);
-  assert.equal(ok.headers['content-type'], 'image/gif');
-  assert.equal(ok.raw.subarray(0, 4).toString('ascii'), 'GIF8');
+  assert.equal(ok.headers['content-type'], 'video/webm');
+  assert.deepEqual([...ok.raw.subarray(0, 4)], [0x1a, 0x45, 0xdf, 0xa3]);
   assert.ok(ok.raw.length > 1000);
 
   const cross = await invokeRoute(asset, {
     method: 'GET',
-    url: '/goalnav/asset/dafeiyu',
+    url: '/goalnav/asset/dafeiyu/idle.webm',
     headers: { host: '127.0.0.1:65523', origin: 'http://evil.example' },
   });
   assert.equal(cross.status, 403);
 
   const post = await invokeRoute(asset, {
     method: 'POST',
-    url: '/goalnav/asset/dafeiyu',
+    url: '/goalnav/asset/dafeiyu/idle.webm',
     headers: { host: '127.0.0.1:65523', 'sec-fetch-site': 'same-origin' },
   });
   assert.equal(post.status, 405);
@@ -235,7 +245,7 @@ test('dsh-goalnav client helpers: team badges and mascot post', async () => {
   }
   assert.ok(def, 'client module registers itself');
   const plugin = def.factory((name) => (name === 'react' ? { createElement() {} } : {}));
-  const { actorColor, actorInitial, memberLabel, teamByNode, fishNodeId } = plugin._internal;
+  const { actorColor, actorInitial, memberLabel, teamByNode, fishNodeId, mascotState } = plugin._internal;
 
   assert.equal(actorInitial('研究员'), '研');
   assert.equal(actorInitial(''), 'A');
@@ -266,6 +276,18 @@ test('dsh-goalnav client helpers: team badges and mascot post', async () => {
   assert.equal(
     fishNodeId({ nodes: { active: [], pending: [] }, team: [] }, plan),
     'start',
+  );
+  // 大肥鱼动画状态
+  assert.equal(mascotState({ nodes: { done: [{ id: 'n1' }], active: [], pending: [], stale: [], failed: [] }, plan_approved: {} }), 'done');
+  assert.equal(mascotState({ nodes: { failed: [{ id: 'n2' }], done: [], active: [], pending: [] } }), 'blocked');
+  assert.equal(mascotState({ nodes: { active: [{ id: 'n1' }], done: [], pending: [] }, plan_approved: {} }), 'work');
+  assert.equal(
+    mascotState({ nodes: { pending: [{ id: 'n3', kind: 'step' }], done: [], active: [] }, approval: { ready: false }, plan_approved: null }),
+    'think',
+  );
+  assert.equal(
+    mascotState({ nodes: { pending: [{ id: 'start', kind: 'start' }], done: [], active: [] }, approval: { ready: true }, plan_approved: { version: 1 } }),
+    'idle',
   );
 });
 

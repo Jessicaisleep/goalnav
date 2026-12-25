@@ -382,6 +382,18 @@ function sendJson(response, status, body) {
 
 const ASSET_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'assets');
 
+/**
+ * 大肥鱼动画（来自桌宠 dsh-pet 内置素材，VP9 alpha webm；已裁掉两侧留白并缩到
+ * 160×165 以控制体积）。按工作状态选动画：待命 / 干活 / 完成 / 受阻 / 等审批。
+ */
+const MASCOT_ANIMATIONS = {
+  idle: 'dafeiyu-idle.webm',
+  work: 'dafeiyu-work.webm',
+  done: 'dafeiyu-done.webm',
+  blocked: 'dafeiyu-blocked.webm',
+  think: 'dafeiyu-think.webm',
+};
+
 /** Static mascot asset (大肥鱼) for the sidebar progress marker. */
 function handleAssetRequest(request, response, file, contentType) {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
@@ -683,14 +695,16 @@ export function apply(ctx) {
         path: '/goalnav/accept',
         handler: (request, response) => handleDecisionRequest(request, response, 'accept'),
       });
-      const disposeAsset = webServer.register({
-        kind: 'exact',
-        path: '/goalnav/asset/dafeiyu',
-        handler: (request, response) => handleAssetRequest(request, response, 'dafeiyu-work.gif', 'image/gif'),
-      });
-      console.log('[dsh-goalnav] mounted GET /goalnav/summary, GET|POST /goalnav/plan, POST /goalnav/approve, POST /goalnav/accept, GET /goalnav/asset/dafeiyu');
+      const disposeAssets = Object.entries(MASCOT_ANIMATIONS).map(([state, file]) =>
+        webServer.register({
+          kind: 'exact',
+          path: `/goalnav/asset/dafeiyu/${state}.webm`,
+          handler: (request, response) => handleAssetRequest(request, response, file, 'video/webm'),
+        }),
+      );
+      console.log(`[dsh-goalnav] mounted GET /goalnav/summary, GET|POST /goalnav/plan, POST /goalnav/approve, POST /goalnav/accept, GET /goalnav/asset/dafeiyu/{${Object.keys(MASCOT_ANIMATIONS).join(',')}}.webm`);
       return () => {
-        for (const dispose of [dispose, disposePlan, disposeApprove, disposeAccept, disposeAsset]) {
+        for (const dispose of [dispose, disposePlan, disposeApprove, disposeAccept, ...disposeAssets]) {
           try {
             dispose?.();
           } catch {
