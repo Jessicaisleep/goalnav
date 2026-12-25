@@ -1,0 +1,28 @@
+{
+  "task": "T13",
+  "title": "路线不可达：走进死路节点归因到路线（route），不是 agent drift",
+  "description": "n1 正常推进后，claim 落在无出边的 dead 分支 → drift(route_infeasible)，attribution=route。",
+  "window": 3,
+  "config": {
+    "N_unverified": 3,
+    "N_stalled": 3
+  },
+  "now": "2026-12-25T12:00:00.000Z",
+  "points": [
+    {
+      "event": 2,
+      "expected": "advance",
+      "rationale": "n1 验证通过覆盖 sc1"
+    },
+    {
+      "event": 3,
+      "expected": "drift",
+      "rationale": "当前节点 dead 无路径到 goal → route_infeasible（归因 route）"
+    },
+    {
+      "event": 4,
+      "expected": "drift",
+      "rationale": "仍停留在不可达节点，R2r 持续命中"
+    }
+  ]
+}

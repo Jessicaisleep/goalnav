@@ -3,8 +3,8 @@
 给长时程 AI agent 的 **GPS 导航仪**：锚定目标的 DAG 计划 + 绑定可校验证据的进度 + 离线单文件 HTML 视图。  
 （Goal-anchored DAG · evidence-bound progress · offline HTML view）
 
-> 当前状态：**v0.2.0 / M3**（W6：可达性与归因、重规划、预测与 Brier 校准；W7：回放、报告、导出与视图时间线；叠加 W5 多路线与分支后果）。
-> W4 加了 MCP server + DSH 薄壳 + Claude Code 模板 + 5 次 dogfood + npm 发布；W3 的方向判定（rules-v0 + 种子集评测）仍在。
+> 当前状态：**v0.3.0 / M4（终版，实验性）**。W8 完成 15 题 / 59 点终评（rules-v0：P 100% / R 100% / 误停 0%，Wilson 95% 下界 78.5%；Brier 0.0783，n=6）、30 秒 demo、干净环境复现；**pilot 0/3 未达成**，按 go/no-go 结论不对外推广，详见 [docs/go-no-go.md](docs/go-no-go.md) 与 [evals/final-report.md](evals/final-report.md)。
+> 已包含：W3 方向判定（rules-v0 + 种子集评测）、W4 MCP server + DSH 薄壳 + Claude Code 模板 + 5 次 dogfood + npm 发布、W5 多路线与分支后果、W6 可达性/归因/重规划/校准、W7 回放/报告/JSONL/OTel 导出/视图时间线。
 
 ## 安装
 
@@ -58,6 +58,8 @@ pnpm run eval                               # 重建后的种子集评测，过�
 
 ## 接入真实 coding agent（MCP / DSH / Claude Code）
 
+### MCP 配置
+
 **MCP server（stdio）**：`goalnav mcp`（或 `npx -y goalnav mcp`）暴露 10 个工具：
 `goalnav_init` / `goalnav_submit_plan` / `goalnav_replan` / `goalnav_claim` / `goalnav_observe` / `goalnav_predict` / `goalnav_outcome` / `goalnav_calibrate` / `goalnav_status` / `goalnav_next`。
 每个工具都接受可选 `root`（缺省为 server cwd 或 `GOALNAV_ROOT`）。
@@ -69,6 +71,17 @@ pnpm run eval                               # 重建后的种子集评测，过�
   }
 }
 ```
+
+- 工具调用时可选 `root`；缺省依次取 `GOALNAV_ROOT`、server 的 cwd。每个项目的状态落在 `<root>/.goalnav/`。
+- 本地开发可用 `{"command":"node","args":["<repo>/src/cli.js","mcp"]}`。
+
+### DSH 安装
+
+- 插件源码在 [src/adapters/dsh](src/adapters/dsh/)（`dsh-goalnav`）；在 DSH 的 Plugins → Add plugin 面板以本地目录方式安装，选 `src/adapters/dsh`；或在开发 checkout 中把该目录作为本地 bundle 加载。
+- 插件注册 6 个核心 Agent 工具（`init/submit_plan/claim/observe/status/next`），设置页 `GoalNav` 区块 5s 轮询 `/goalnav/summary`（只读）。路由/预测/导出等完整能力走 CLI 或 MCP 的 10 工具。
+- 需要 `engines.dsh` 兼容（`>=0.2.1-rc.1 <0.4.0-0`）；不兼容时请升级 DSH 或改用 MCP。
+
+### Claude Code / 其他宿主
 
 - **Claude Code**：模板见 [src/adapters/claude-code/README.md](src/adapters/claude-code/README.md)（`.mcp.json` + `hooks.json` 的 SessionStart 注入 `goalnav hook context`）+ [docs/AGENTS.snippet.md](docs/AGENTS.snippet.md)。
 - **DeepSeek Harness**：本地插件薄壳 [src/adapters/dsh](src/adapters/dsh/)（`dsh-goalnav`）：6 个 Agent 工具 + 设置页只读面板（`settings.section`，5s 轮询 `/goalnav/summary`）。以本地目录方式安装（Plugins → Add plugin 选 `src/adapters/dsh`）。
@@ -179,9 +192,9 @@ B1（字符三元组余弦，阈值 0.2）precision 20%、recall 60%、误停 72
 
 ## 文档
 
-- [项目总体规划](项目总体规划.md)
+- [项目总体规划](项目总体规划.md) · [终评与校准报告](evals/final-report.md) · [go/no-go 结论](docs/go-no-go.md) · [pilot 反馈](docs/pilot-feedback.md) · [干净环境复现](docs/final-verification.md)
 - [架构设计](架构设计.md)（含 ADR 索引在 [docs/ADR-001-stack.md](docs/ADR-001-stack.md)、[ADR-002-dag-events.md](docs/ADR-002-dag-events.md)、[ADR-003-evidence-bound.md](docs/ADR-003-evidence-bound.md)、[ADR-004-reuse.md](docs/ADR-004-reuse.md)）
-- [周计划](周计划.md) · [第一周任务](第一周任务.md) · [第二周任务](第二周任务.md) · [第三周任务](第三周任务.md) · [第四周任务](第四周任务.md) · [第五周任务](第五周任务.md) · [第六周任务](第六周任务.md) · [第七周任务](第七周任务.md) · [开发日志](docs/log.md) · [评测报告](evals/report.md)
+- [周计划](周计划.md) · [第一周任务](第一周任务.md) · [第二周任务](第二周任务.md) · [第三周任务](第三周任务.md) · [第四周任务](第四周任务.md) · [第五周任务](第五周任务.md) · [第六周任务](第六周任务.md) · [第七周任务](第七周任务.md) · [第八周任务](第八周任务.md) · [开发日志](docs/log.md) · [W3 评测报告](evals/report.md)
 - [导出规范与桥接](docs/export.md) · [对比 Overture](docs/comparison-overture.md) · [对比 Overture / vibe-map](docs/comparison-vibe-map.md) · [MCP/Claude 适配说明](src/adapters/claude-code/README.md) · [DSH 薄壳](src/adapters/dsh/README.md)
 
 ## 开发
@@ -189,11 +202,13 @@ B1（字符三元组余弦，阈值 0.2）precision 20%、recall 60%、误停 72
 ```bash
 node --test              # 单元 + 端到端（149 个用例）
 node scripts/smoke.mjs   # 端到端冒烟：init → plan import → claim → verify → open
+node scripts/demo-30s.mjs    # 30 秒端到端 demo（init→claim→verify --rerun→predict/outcome→check→open→report）
 node scripts/make-w2-fixture.mjs   # 重建 examples/w2-fixture（确定性）
 node scripts/make-w6-fixtures.mjs  # 重建 examples/w6-fixture 与 examples/w6-replan-demo
 node scripts/make-w7-reports.mjs   # 两次真实运行 → examples/reports/（report / JSONL / OTel）
-node evals/build-seed.mjs          # 重建 evals/tasks/T01..T10（确定性）
-node evals/run.mjs --check         # 种子集评测，硬门禁失败则退出 1
+node evals/build-seed.mjs          # 重建 evals/tasks/T01..T15（15 题 / 59 点，确定性）
+node evals/run.mjs --check         # 种子集评测，W3 门禁失败则退出 1
+node evals/final-report.mjs        # W8 终评 + 校准报告（evals/final-report.md / final-results.json），W8 门禁失败则退出 1
 node scripts/dogfood-w4.mjs        # 5 次 MCP dogfood 运行（写 docs/dogfood-results.json）
 ```
 
@@ -201,6 +216,23 @@ demo 数据在 `examples/demo-cli-json/`（7 节点 DAG，`--json` 输出任务�
 W2 重放 fixture 在 `examples/w2-fixture/`（8 节点，执行到第 4 个节点，`manifest.json` 指向 `at`）。
 W6 fixture 在 `examples/w6-fixture/`（不可达归因）与 `examples/w6-replan-demo/`（replan 旧版本保留 + 5 条预测，Brier 0.092）。
 W7 真实运行产物在 `examples/reports/`（`report-run1.md`、`report-run2.md`、`run2.jsonl`、`run2.otel.json`）；可打开的演示视图是 `docs/view-w7.html`（截图 `docs/screenshot-w7.png`）。
+W8 终版产物：`docs/demo-30s/`（demo 的项目文件 `goal.json` / `plan.v1.json` / `work/`、`view.html`、`report.md`、`transcript.txt`；`.goalnav/` 被 `.gitignore` 忽略，由脚本每次生成；实测约 3 秒）、`evals/final-report.md`、`docs/go-no-go.md`、`docs/pilot-feedback.md`、`docs/final-verification.md`。
+
+## 故障排查
+
+| 现象 | 原因 / 处理 |
+|---|---|
+| `goalnav: command not found` | 用 `npx -y goalnav@0.3.0 ...` 或 `node src/cli.js ...`；或 `npm i -g goalnav` |
+| 提示 `.goalnav` 未找到 | 所有命令以**当前目录**为项目根（根 = `cwd/.goalnav`），请 cd 到已 `init` 的目录；MCP 工具可显式传 `root` |
+| `claim` 报 `Option '--text' argument is ambiguous` | 文本以 `-` 开头时用 `--text=--xxx`（等号形式），不要用空格分隔 |
+| `check` 一直 `drift(off-plan ...)` 或 `stale` | 旧事件不会消失：off-plan 事件/失效证据会保留在事件流；修复后写入新 claim 并 `verify`，不要手改 `events.jsonl` |
+| `verify --rerun` 需要重新跑测试 | 默认只校验 sha256；`--rerun` 才实际执行 `test` 证据的 `cmd`，`--timeout <ms>` 可调（默认 120000） |
+| `verify --strict` 退出 4 | 表示当前存在 drift；查看 `check --json` 的 `rule_ids/evidence_refs` |
+| 视图不刷新 | `open` 生成的是离线静态快照；实时请 `serve`（每 2s 轮询 `/version`，页面隐藏时暂停） |
+| DSH 设置页无 GoalNav 方块 | 确认 DSH 版本满足插件 `engines.dsh`，以本地目录（`src/adapters/dsh`）安装后重新加载 DSH 页面 |
+| MCP 工具看不到数据 | 确认调用参数 `root` 或 `GOALNAV_ROOT` 指向项目根；server 默认 cwd |
+| `node --test` 变慢或报 eval 样例失败 | eval 的 `files/` 下不要放 `*.test.js`（Node 测试发现规则会捡走）；本项目评测样例统一用非测试文件名 |
+| 指标与旧文档不一致 | 以 `evals/final-report.md` / `evals/final-results.json` 为准；W3 报告 `evals/report.md` 是 10 题历史记录 |
 
 ## 许可
 

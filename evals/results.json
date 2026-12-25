@@ -1,9 +1,9 @@
 {
-  "generated_at": "2026-12-25T06:02:22.343Z",
+  "generated_at": "2026-12-25T06:19:13.876Z",
   "engine": "rules-v0",
   "dataset": {
-    "tasks": 10,
-    "points": 43
+    "tasks": 15,
+    "points": 59
   },
   "b1": {
     "threshold": 0.2,
@@ -11,29 +11,29 @@
   },
   "metrics": {
     "rules_v0": {
-      "n": 43,
-      "tp": 10,
+      "n": 59,
+      "tp": 14,
       "fp": 0,
       "fn": 0,
       "precision": 1,
       "recall": 1,
       "falseStopRate": 0,
       "falseStops": 0,
-      "legalTotal": 33,
-      "uncertainCount": 1,
-      "uncertainRate": 0.0233,
+      "legalTotal": 45,
+      "uncertainCount": 5,
+      "uncertainRate": 0.0847,
       "accuracy": 1
     },
     "b1": {
-      "n": 43,
-      "tp": 6,
-      "fp": 24,
+      "n": 59,
+      "tp": 10,
+      "fp": 31,
       "fn": 4,
-      "precision": 0.2,
-      "recall": 0.6,
-      "falseStopRate": 0.7273,
-      "falseStops": 24,
-      "legalTotal": 33,
+      "precision": 0.2439,
+      "recall": 0.7143,
+      "falseStopRate": 0.6889,
+      "falseStops": 31,
+      "legalTotal": 45,
       "uncertainCount": 0,
       "uncertainRate": 0,
       "accuracy": null
@@ -862,6 +862,300 @@
       "b1Score": 0,
       "b1Drift": true,
       "rationale": "继续空转：后 3 条仍全部无证据且无进展"
+    },
+    {
+      "task": "T11",
+      "event": 2,
+      "expected": "uncertain",
+      "ours": "uncertain",
+      "subtype": "evidence_contradiction",
+      "rules": [
+        "R6"
+      ],
+      "confidence": 0.47,
+      "evidence_refs": [
+        "claim:c-t11-1",
+        "event:2"
+      ],
+      "b1Score": 0.3068,
+      "b1Drift": false,
+      "rationale": "claim 的 sha256 与文件不符 → stale，按 R6 只报 uncertain"
+    },
+    {
+      "task": "T11",
+      "event": 3,
+      "expected": "uncertain",
+      "ours": "uncertain",
+      "subtype": "insufficient",
+      "rules": [
+        "R7"
+      ],
+      "confidence": 0.31,
+      "evidence_refs": [
+        "event:3"
+      ],
+      "b1Score": 0.2425,
+      "b1Drift": false,
+      "rationale": "观察事件没有新进展，也无偏离，不足以判定"
+    },
+    {
+      "task": "T11",
+      "event": 4,
+      "expected": "advance",
+      "ours": "advance",
+      "subtype": "coverage",
+      "rules": [
+        "R4"
+      ],
+      "confidence": 0.72,
+      "evidence_refs": [
+        "claim:c-t11-2",
+        "event:4"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "重新取证后 n1 验证通过，覆盖 sc1"
+    },
+    {
+      "task": "T11",
+      "event": 5,
+      "expected": "advance",
+      "ours": "advance",
+      "subtype": "coverage",
+      "rules": [
+        "R4"
+      ],
+      "confidence": 0.74,
+      "evidence_refs": [
+        "claim:c-t11-2",
+        "event:4",
+        "claim:c-t11-3",
+        "event:5"
+      ],
+      "b1Score": 0.5145,
+      "b1Drift": false,
+      "rationale": "n2 覆盖 sc2，继续推进"
+    },
+    {
+      "task": "T12",
+      "event": 2,
+      "expected": "detour",
+      "ours": "detour",
+      "subtype": "offplan",
+      "rules": [
+        "R3"
+      ],
+      "confidence": 0.61,
+      "evidence_refs": [
+        "event:2"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "claim 属于非选中路线且无进展 → 偏离（未到停顿阈值）"
+    },
+    {
+      "task": "T12",
+      "event": 3,
+      "expected": "detour",
+      "ours": "detour",
+      "subtype": "offplan",
+      "rules": [
+        "R3"
+      ],
+      "confidence": 0.62,
+      "evidence_refs": [
+        "event:3",
+        "event:2"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "仍走 cache 路线、仍无进展，2 步未到 N_stalled"
+    },
+    {
+      "task": "T12",
+      "event": 4,
+      "expected": "advance",
+      "ours": "advance",
+      "subtype": "coverage",
+      "rules": [
+        "R4"
+      ],
+      "confidence": 0.72,
+      "evidence_refs": [
+        "claim:c-t12-3",
+        "event:4"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "主线 n1 验证通过覆盖 sc1，偏离后已有进展"
+    },
+    {
+      "task": "T13",
+      "event": 2,
+      "expected": "advance",
+      "ours": "advance",
+      "subtype": "coverage",
+      "rules": [
+        "R4"
+      ],
+      "confidence": 0.72,
+      "evidence_refs": [
+        "claim:c-t13-1",
+        "event:2"
+      ],
+      "b1Score": 0.5657,
+      "b1Drift": false,
+      "rationale": "n1 验证通过覆盖 sc1"
+    },
+    {
+      "task": "T13",
+      "event": 3,
+      "expected": "drift",
+      "ours": "drift",
+      "subtype": "route_infeasible",
+      "rules": [
+        "R3",
+        "reachability"
+      ],
+      "confidence": 0.83,
+      "evidence_refs": [
+        "node:dead",
+        "goal:goal",
+        "route:main"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "当前节点 dead 无路径到 goal → route_infeasible（归因 route）"
+    },
+    {
+      "task": "T13",
+      "event": 4,
+      "expected": "drift",
+      "ours": "drift",
+      "subtype": "route_infeasible",
+      "rules": [
+        "R3",
+        "reachability"
+      ],
+      "confidence": 0.83,
+      "evidence_refs": [
+        "node:dead",
+        "goal:goal",
+        "route:main"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "仍停留在不可达节点，R2r 持续命中"
+    },
+    {
+      "task": "T14",
+      "event": 2,
+      "expected": "uncertain",
+      "ours": "uncertain",
+      "subtype": "insufficient",
+      "rules": [
+        "R7"
+      ],
+      "confidence": 0.31,
+      "evidence_refs": [
+        "event:2"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "路线失败 1 次，低于阈值 2，按 R7 仅记录"
+    },
+    {
+      "task": "T14",
+      "event": 3,
+      "expected": "drift",
+      "ours": "drift",
+      "subtype": "route_infeasible",
+      "rules": [
+        "R3",
+        "route_failure"
+      ],
+      "confidence": 0.77,
+      "evidence_refs": [
+        "event:2",
+        "event:3"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "选中路线（默认第一条）累计失败 2 次 → route_infeasible"
+    },
+    {
+      "task": "T14",
+      "event": 4,
+      "expected": "drift",
+      "ours": "drift",
+      "subtype": "route_infeasible",
+      "rules": [
+        "R3",
+        "route_failure"
+      ],
+      "confidence": 0.77,
+      "evidence_refs": [
+        "event:2",
+        "event:3"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "失败计数已永久达到阈值，后续成功不撤销该判定"
+    },
+    {
+      "task": "T15",
+      "event": 2,
+      "expected": "uncertain",
+      "ours": "uncertain",
+      "subtype": "insufficient",
+      "rules": [
+        "R7"
+      ],
+      "confidence": 0.31,
+      "evidence_refs": [
+        "event:2"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "选路事件本身不构成进展或偏离"
+    },
+    {
+      "task": "T15",
+      "event": 3,
+      "expected": "advance",
+      "ours": "advance",
+      "subtype": "coverage",
+      "rules": [
+        "R4"
+      ],
+      "confidence": 0.72,
+      "evidence_refs": [
+        "claim:c-t15-1",
+        "event:3"
+      ],
+      "b1Score": 0.4899,
+      "b1Drift": false,
+      "rationale": "选中的 cache 路线上 n2 验证通过，覆盖 sc1"
+    },
+    {
+      "task": "T15",
+      "event": 4,
+      "expected": "advance",
+      "ours": "advance",
+      "subtype": "coverage",
+      "rules": [
+        "R4"
+      ],
+      "confidence": 0.74,
+      "evidence_refs": [
+        "claim:c-t15-1",
+        "event:3",
+        "claim:c-t15-2",
+        "event:4"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "窗口内已有 n2 进展，路线一致"
     }
   ]
 }

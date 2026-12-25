@@ -1,0 +1,6 @@
+{"type":"goal.update","ts":"2026-12-25T10:00:00.000Z","sha256":"28b1ab21d0cddaf825e97997dd1bc38346bee6a697a9209d47dba7fc162dc0bd","actor":"human"}
+{"type":"plan.import","ts":"2026-12-25T10:00:01.000Z","version":1,"sha256":"344a48c85e9fa4e927b3183c363c7f27a36d182f3c2048ac64ce3f9fc619fa17"}
+{"type":"claim","ts":"2026-12-25T10:00:02.000Z","claim_id":"c-t11-1","node":"n1","text":"配置加载已修复","evidence":[{"kind":"file","path":"work/config-fix.txt","sha256":"61f49e638161e34c346d47ae213b884a54023fa911b761705d744a0737199e68"}],"actor":"agent"}
+{"type":"observation","ts":"2026-12-25T10:00:03.000Z","id":"o-03","actor":"agent","node":"n1","kind":"note","summary":"重新检查配置加载结果"}
+{"type":"claim","ts":"2026-12-25T10:00:04.000Z","claim_id":"c-t11-2","node":"n1","text":"重新固化修复证据","evidence":[{"kind":"file","path":"work/config-fix.txt"}],"actor":"agent"}
+{"type":"claim","ts":"2026-12-25T10:00:05.000Z","claim_id":"c-t11-3","node":"n2","text":"回归测试通过","evidence":[{"kind":"file","path":"work/regression.txt"},{"kind":"test","cmd":"node --test","exit":0}],"actor":"agent"}

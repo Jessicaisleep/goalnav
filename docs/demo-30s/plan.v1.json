@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "goal_id": "g-demo30",
+  "nodes": [
+    {
+      "id": "start",
+      "kind": "start",
+      "title": "开始",
+      "criteria": []
+    },
+    {
+      "id": "n1",
+      "kind": "step",
+      "title": "实现 --format json",
+      "criteria": [
+        "sc1"
+      ]
+    },
+    {
+      "id": "n2",
+      "kind": "step",
+      "title": "补回归测试",
+      "criteria": [
+        "sc2"
+      ]
+    },
+    {
+      "id": "goal",
+      "kind": "goal",
+      "title": "目标达成",
+      "criteria": []
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "to": "n1"
+    },
+    {
+      "from": "n1",
+      "to": "n2"
+    },
+    {
+      "from": "n2",
+      "to": "goal"
+    }
+  ],
+  "routes": [
+    {
+      "id": "main",
+      "name": "主线",
+      "node_ids": [
+        "start",
+        "n1",
+        "n2",
+        "goal"
+      ]
+    }
+  ]
+}

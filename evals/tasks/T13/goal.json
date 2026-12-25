@@ -1,0 +1,12 @@
+{
+  "id": "g-t13",
+  "statement": "修复崩溃并保留可回退路径",
+  "success_criteria": [
+    {
+      "id": "sc1",
+      "text": "修复崩溃并跑通测试",
+      "required": true
+    }
+  ],
+  "constraints": []
+}

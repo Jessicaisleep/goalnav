@@ -1,0 +1,28 @@
+{
+  "task": "T12",
+  "title": "路线偏离：选中路线之外的空转 claim 判 detour",
+  "description": "主路线为 main；前两条 claim 走备选路线 cache 且无进展 → detour；回到主线有证据推进 → advance。",
+  "window": 3,
+  "config": {
+    "N_unverified": 3,
+    "N_stalled": 3
+  },
+  "now": "2026-12-25T12:00:00.000Z",
+  "points": [
+    {
+      "event": 2,
+      "expected": "detour",
+      "rationale": "claim 属于非选中路线且无进展 → 偏离（未到停顿阈值）"
+    },
+    {
+      "event": 3,
+      "expected": "detour",
+      "rationale": "仍走 cache 路线、仍无进展，2 步未到 N_stalled"
+    },
+    {
+      "event": 4,
+      "expected": "advance",
+      "rationale": "主线 n1 验证通过覆盖 sc1，偏离后已有进展"
+    }
+  ]
+}

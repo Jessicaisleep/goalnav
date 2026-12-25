@@ -1,6 +1,6 @@
 {
   "name": "dsh-goalnav",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "description": "GoalNav 的 DSH 宿主薄壳：把 goalnav_init / goalnav_submit_plan / goalnav_claim / goalnav_observe / goalnav_status / goalnav_next 注册为 Agent 工具，并在设置页显示目标进度与方向告警。",
   "type": "module",
   "main": "./index.js",

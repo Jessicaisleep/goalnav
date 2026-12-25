@@ -1,0 +1,28 @@
+{
+  "task": "T14",
+  "title": "路线级失败：同一路线累计失败 2 次 → route_infeasible",
+  "description": "outcome success=false 两次后达到 N_route_failures=2，归因 route；之前一次失败不足阈值。",
+  "window": 3,
+  "config": {
+    "N_unverified": 3,
+    "N_stalled": 3
+  },
+  "now": "2026-12-25T12:00:00.000Z",
+  "points": [
+    {
+      "event": 2,
+      "expected": "uncertain",
+      "rationale": "路线失败 1 次，低于阈值 2，按 R7 仅记录"
+    },
+    {
+      "event": 3,
+      "expected": "drift",
+      "rationale": "选中路线（默认第一条）累计失败 2 次 → route_infeasible"
+    },
+    {
+      "event": 4,
+      "expected": "drift",
+      "rationale": "失败计数已永久达到阈值，后续成功不撤销该判定"
+    }
+  ]
+}

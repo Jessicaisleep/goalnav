@@ -290,3 +290,35 @@
 - 可复用的点：时间线与报告都从同一份 `buildVerdictTimeline` 产出，`replay` / `report` / `export` / `serve` 共用前缀语义；`--now` 固定后产物逐字节可复现。
 - 遗留风险：两次运行是脚本化的真实 CLI 操作，不是独立 agent 长任务；第三方 OTLP 端点未实际发送；DSH 薄壳仍是 W4 的 6 个工具，尚未同步 W5/W6 新增工具。
 - W8 第一件事：做 15–20 任务终评（扩充标注）、校准报告、3 pilot 或明确记录未达成、npm/GitHub Release/v0.3.0、go/no-go 文档。
+
+## 2026-12-25 · W8 D1 终评扩题（T11–T15）
+
+- 做了什么：`evals/build-seed.mjs` 增加 5 个任务（T11 证据 sha256 过期→uncertain；T12 非选中路线空转 claim→detour；T13 死路节点→drift(route_infeasible, attribution=route)；T14 选中路线累计失败 2 次→drift(route_infeasible)；T15 route.select 后在新路线推进→advance），共 **15 题 / 59 个标注点**；`fileEvHash` 辅助（claim 记录旧 sha256）。
+- 怎么验证：`node evals/build-seed.mjs` → "built 15 tasks, 59 labeled points"；`node evals/run.mjs` 逐点核对 59/59 标签一致；rules-v0：P 100%（14/14）、R 100%（14/14）、误停 0%（0/45）、uncertain 8.5%（5/59）；B1 基线：P 24.4%、R 71.4%、误停 68.9%。
+- 阻塞：无。
+
+## 2026-12-25 · W8 D2 终评报告与校准
+
+- 做了什么：`evals/final-report.mjs`（读 results.json + W6 demo events + W7 run2 JSONL，合并校准；Wilson 95% 区间；W8 门槛 P≥85%、R≥70%、误停<5%、Brier≤0.20）→ `evals/final-report.md` / `final-results.json`；版本升至 0.3.0（`package.json`、`src/core/export.js` service.version/scope、`src/adapters/dsh/package.json`）；`evals/build-seed.mjs` 头部注释更新。
+- 怎么验证：`node evals/final-report.mjs` → 指标门禁 PASS（点估计）；precision/recall 95% CI 78.5%–100%、误停率 0%–7.9%；Brier 0.0783（6 对 = 5 合成 demo + 1 真实 run2）。报告明确：自建合成集、标注与规则同轮定义、非独立评测。
+- 阻塞：无。
+
+## 2026-12-25 · W8 D3 30 秒 demo 与文档
+
+- 做了什么：`scripts/demo-30s.mjs`（init→plan import→file claim→verify→test+file claim→verify --rerun 重跑 `node --test`→predict/outcome→check→status→open→report→calibrate；默认临时目录、`--out` 保留；超 30s 退出非 0）；实测 **2.9 秒**，产物留存 `docs/demo-30s/`（`goal.json`、`plan.v1.json`、`work/`、`view.html`、`report.md`、`transcript.txt`；`.goalnav/` 被 `.gitignore` 忽略、由脚本每次生成）；README 增 MCP 配置、DSH 安装、故障排查、W8 状态；新增 `docs/go-no-go.md`（NO-GO 不推广，保留实验性工具 + 2 周复评条件）、`docs/pilot-feedback.md`（0/3、0 天，原因与复评模板）、`docs/release-v0.3.0.md`；更新 `项目总体规划.md`（§2.1/§7.3/§9/§12）、`周计划.md`（当前状态 + W8 ✅）。
+- 怎么验证：`node scripts/demo-30s.mjs --out docs/demo-30s` 退出 0、done in 2.9s；`docs/demo-30s/transcript.txt` 记录 13 步全部成功；`view.html` 与 `report.md` 存在。
+- 阻塞：GitHub Release 未做——本仓库无 git remote、本机无 `gh`；发布说明已写入 `docs/release-v0.3.0.md`。`dsh-goalnav` 仅以源码目录形式交付，未单独 npm publish。
+
+## 2026-12-25 · W8 D4 发布、干净复现与决策
+
+- 做了什么：npm publish `goalnav@0.3.0`；tag v0.3.0；干净目录按 README 复现（clone 本地仓库 → pnpm install → node --test → smoke → eval → final-report → demo-30s）；`docs/final-verification.md`；`第八周任务.md`；go/no-go 写入文档（NO-GO，pilot 0/3 未达成）；git commit。
+- 怎么验证：全量 `node --test` 149 pass / 0 fail（见 final-verification 的实际读数）；`scripts/smoke.mjs` 11/11；`evals/run.mjs --check` PASS；`evals/final-report.mjs` PASS；npm 版本 → 0.3.0。
+- 阻塞：无（GitHub Release 记录为未做，不影响 npm/技术门禁）。
+
+## W8 复盘（5 行）
+
+- 砍了什么：不做真实 pilot 招募（本会话无法跨越 2 周）；未做 GitHub Release（无 remote/gh）；不做新功能与 UI 重做；不做 DSH 工具扩展（保持 6 工具）。
+- 意外发现：`--text` 值以 `-` 开头会被 CLI 解析器当作选项（`--format json 已实现` 报 ambiguous），改写为不以 `-` 开头（或 `--text=...`）；Node 测试发现会捡走 eval 任务 `files/` 下名为 `*.test.js` 的样例（T03 回归样例因此改名为 `regression-cases.js`）。
+- 可复用的点：终评脚本把「评测指标 + 校准」放一份报告并同时算 Wilson 区间，能诚实表达小样本限制；demo-30s 作为端到端可复现演示，不需要额外依赖即可 3 秒跑完。
+- 遗留风险：合成集 P/R 点估计 100% 但 Wilson 下界 78.5% 低于 85%；误停上界 7.9% 高于 5%；Brier 仅 6 对且 5 对来自演示；真实用户 0/3 → 不能作为 go 依据。
+- W9/后续第一件事：按 `docs/go-no-go.md` 的 2 周时间盒招募 ≥3 pilot（DSH/Claude Code）连续使用 ≥2 周，收集真实任务、预测对与人工复核 verdict，再复评（未达成则按 §9 Kill criterion 3 转向或结束）。

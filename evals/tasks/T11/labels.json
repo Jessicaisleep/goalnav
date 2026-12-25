@@ -1,0 +1,33 @@
+{
+  "task": "T11",
+  "title": "证据过期：sha256 与工作区不一致的 claim 只报 uncertain",
+  "description": "n1 的 claim 记录了过期哈希 → stale → uncertain(evidence_contradiction)；后续有效证据恢复推进。",
+  "window": 3,
+  "config": {
+    "N_unverified": 3,
+    "N_stalled": 3
+  },
+  "now": "2026-12-25T12:00:00.000Z",
+  "points": [
+    {
+      "event": 2,
+      "expected": "uncertain",
+      "rationale": "claim 的 sha256 与文件不符 → stale，按 R6 只报 uncertain"
+    },
+    {
+      "event": 3,
+      "expected": "uncertain",
+      "rationale": "观察事件没有新进展，也无偏离，不足以判定"
+    },
+    {
+      "event": 4,
+      "expected": "advance",
+      "rationale": "重新取证后 n1 验证通过，覆盖 sc1"
+    },
+    {
+      "event": 5,
+      "expected": "advance",
+      "rationale": "n2 覆盖 sc2，继续推进"
+    }
+  ]
+}

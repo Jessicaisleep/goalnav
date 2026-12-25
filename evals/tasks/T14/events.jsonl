@@ -1,0 +1,5 @@
+{"type":"goal.update","ts":"2026-12-25T10:00:00.000Z","sha256":"22b0ffbe0fd1f6193a9a8c465596427cd467da84c83b7b930f39cc568126ebbd","actor":"human"}
+{"type":"plan.import","ts":"2026-12-25T10:00:01.000Z","version":1,"sha256":"7938c641b7da89cdf9f0d63d99612c7f7c606ab2fdb267e349a3dd9b394d59cc"}
+{"type":"outcome","ts":"2026-12-25T10:00:02.000Z","id":"o-t14-1","route":"main","success":false,"actor":"agent"}
+{"type":"outcome","ts":"2026-12-25T10:00:03.000Z","id":"o-t14-2","route":"main","success":false,"actor":"agent"}
+{"type":"outcome","ts":"2026-12-25T10:00:04.000Z","id":"o-t14-3","route":"main","success":true,"actor":"agent"}

@@ -1,0 +1,12 @@
+{
+  "id": "g-t15",
+  "statement": "评估缓存路线并给出结论",
+  "success_criteria": [
+    {
+      "id": "sc1",
+      "text": "缓存路线评估完成并有证据",
+      "required": true
+    }
+  ],
+  "constraints": []
+}

@@ -1,0 +1,5 @@
+{"type":"goal.update","ts":"2026-12-25T10:00:00.000Z","sha256":"3cef27562ea3d545e4ba1fba949238f4f4ee73470cc89789e2175b291582a59d","actor":"human"}
+{"type":"plan.import","ts":"2026-12-25T10:00:01.000Z","version":1,"sha256":"d0963f27ff6d6fca2c93035f0583e5409c3ae43198e19f1ad6aed3afbdeec06b"}
+{"type":"claim","ts":"2026-12-25T10:00:02.000Z","claim_id":"c-t12-1","node":"n2","text":"在 cache 路线尝试直接做回归","evidence":[],"actor":"agent","route":"cache"}
+{"type":"claim","ts":"2026-12-25T10:00:03.000Z","claim_id":"c-t12-2","node":"n2","text":"还在 cache 路线调整","evidence":[],"actor":"agent","route":"cache"}
+{"type":"claim","ts":"2026-12-25T10:00:04.000Z","claim_id":"c-t12-3","node":"n1","text":"回到主线实现容错","evidence":[{"kind":"file","path":"work/parse-fix.txt"}],"actor":"agent"}

@@ -1,0 +1,12 @@
+{
+  "id": "g-t14",
+  "statement": "选一条可行路线完成迁移并验证",
+  "success_criteria": [
+    {
+      "id": "sc1",
+      "text": "迁移完成并通过验证",
+      "required": true
+    }
+  ],
+  "constraints": []
+}

@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "goal_id": "g-t12",
+  "nodes": [
+    {
+      "id": "start",
+      "kind": "start",
+      "title": "开始",
+      "criteria": []
+    },
+    {
+      "id": "n1",
+      "kind": "step",
+      "title": "实现容错",
+      "criteria": []
+    },
+    {
+      "id": "n2",
+      "kind": "step",
+      "title": "保持旧行为回归",
+      "criteria": []
+    },
+    {
+      "id": "goal",
+      "kind": "goal",
+      "title": "目标达成",
+      "criteria": []
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "to": "n1"
+    },
+    {
+      "from": "n1",
+      "to": "n2"
+    },
+    {
+      "from": "n2",
+      "to": "goal"
+    }
+  ],
+  "routes": [
+    {
+      "id": "main",
+      "name": "主线",
+      "node_ids": [
+        "start",
+        "n1",
+        "n2",
+        "goal"
+      ]
+    },
+    {
+      "id": "cache",
+      "name": "缓存分支",
+      "node_ids": [
+        "start",
+        "n2",
+        "goal"
+      ]
+    }
+  ]
+}

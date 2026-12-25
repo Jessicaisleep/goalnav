@@ -1,0 +1,92 @@
+{
+  "generated_at": "2026-12-25T06:19:13.995Z",
+  "dataset": {
+    "tasks": 15,
+    "points": 59
+  },
+  "thresholds": {
+    "precision": 0.85,
+    "recall": 0.7,
+    "falseStopRate": 0.05,
+    "brier": 0.2
+  },
+  "metrics": {
+    "rules_v0": {
+      "n": 59,
+      "tp": 14,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1,
+      "recall": 1,
+      "falseStopRate": 0,
+      "falseStops": 0,
+      "legalTotal": 45,
+      "uncertainCount": 5,
+      "uncertainRate": 0.0847,
+      "accuracy": 1
+    },
+    "b1": {
+      "n": 59,
+      "tp": 10,
+      "fp": 31,
+      "fn": 4,
+      "precision": 0.2439,
+      "recall": 0.7143,
+      "falseStopRate": 0.6889,
+      "falseStops": 31,
+      "legalTotal": 45,
+      "uncertainCount": 0,
+      "uncertainRate": 0,
+      "accuracy": null
+    }
+  },
+  "confidence_intervals": {
+    "precision": {
+      "low": 0.7846891972623643,
+      "high": 1
+    },
+    "recall": {
+      "low": 0.7846891972623643,
+      "high": 1
+    },
+    "falseStopRate": {
+      "low": 0,
+      "high": 0.07865159873288838
+    }
+  },
+  "calibration": {
+    "n_pairs": 6,
+    "brier": 0.07833333333333335,
+    "mean_p": 0.6166666666666667,
+    "mean_outcome": 0.6666666666666666,
+    "sources": [
+      "examples/w6-replan-demo/events.jsonl (5 pairs)",
+      "examples/reports/run2.jsonl (1 pair)"
+    ]
+  },
+  "checks": {
+    "precision": {
+      "value": 1,
+      "threshold": 0.85,
+      "pass": true
+    },
+    "recall": {
+      "value": 1,
+      "threshold": 0.7,
+      "pass": true
+    },
+    "falseStopRate": {
+      "value": 0,
+      "threshold": 0.05,
+      "pass": true
+    },
+    "brier": {
+      "value": 0.07833333333333335,
+      "threshold": 0.2,
+      "pass": true
+    }
+  },
+  "metric_gate": true,
+  "pilot_gate": false,
+  "decision": "no-go for promotion; keep as experimental tool until 3 pilots x 2 weeks"
+}

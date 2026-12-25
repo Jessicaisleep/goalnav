@@ -1,0 +1,22 @@
+{
+  "id": "g-demo30",
+  "statement": "给 logtool CLI 增加 --format json 输出并补回归测试",
+  "success_criteria": [
+    {
+      "id": "sc1",
+      "text": "--format json 可用且输出合法 JSON",
+      "required": true
+    },
+    {
+      "id": "sc2",
+      "text": "现有测试全部通过",
+      "required": true
+    }
+  ],
+  "constraints": [
+    {
+      "id": "c1",
+      "text": "不修改文本输出格式"
+    }
+  ]
+}

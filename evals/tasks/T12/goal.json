@@ -1,0 +1,12 @@
+{
+  "id": "g-t12",
+  "statement": "给解析器加容错并保持旧行为",
+  "success_criteria": [
+    {
+      "id": "sc1",
+      "text": "解析器容错实现且主流程不回退",
+      "required": true
+    }
+  ],
+  "constraints": []
+}

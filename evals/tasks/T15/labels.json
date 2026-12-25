@@ -1,0 +1,28 @@
+{
+  "task": "T15",
+  "title": "选路：route.select 后在新路线上推进算 advance",
+  "description": "agent 选中 cache 路线（R7 uncertain），随后 cache 路线上的 n2 有证据覆盖 sc1 → advance。",
+  "window": 3,
+  "config": {
+    "N_unverified": 3,
+    "N_stalled": 3
+  },
+  "now": "2026-12-25T12:00:00.000Z",
+  "points": [
+    {
+      "event": 2,
+      "expected": "uncertain",
+      "rationale": "选路事件本身不构成进展或偏离"
+    },
+    {
+      "event": 3,
+      "expected": "advance",
+      "rationale": "选中的 cache 路线上 n2 验证通过，覆盖 sc1"
+    },
+    {
+      "event": 4,
+      "expected": "advance",
+      "rationale": "窗口内已有 n2 进展，路线一致"
+    }
+  ]
+}

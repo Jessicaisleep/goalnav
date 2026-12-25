@@ -180,13 +180,13 @@ export function buildOtelExport({ root, cwd = process.cwd(), now = new Date().to
         resource: {
           attributes: attrs([
             ['service.name', PLATFORM],
-            ['service.version', '0.2.0'],
+            ['service.version', '0.3.0'],
             ['goalnav.goal_id', goal.id],
           ]),
         },
         scopeSpans: [
           {
-            scope: { name: PLATFORM, version: '0.2.0' },
+            scope: { name: PLATFORM, version: '0.3.0' },
             spans,
           },
         ],

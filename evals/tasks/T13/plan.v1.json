@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "goal_id": "g-t13",
+  "nodes": [
+    {
+      "id": "start",
+      "kind": "start",
+      "title": "开始",
+      "criteria": []
+    },
+    {
+      "id": "dead",
+      "kind": "step",
+      "title": "无出路的探索分支",
+      "criteria": []
+    },
+    {
+      "id": "n1",
+      "kind": "step",
+      "title": "修复崩溃",
+      "criteria": [
+        "sc1"
+      ]
+    },
+    {
+      "id": "goal",
+      "kind": "goal",
+      "title": "目标达成",
+      "criteria": []
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "to": "n1"
+    },
+    {
+      "from": "n1",
+      "to": "goal"
+    },
+    {
+      "from": "start",
+      "to": "dead"
+    }
+  ],
+  "routes": [
+    {
+      "id": "main",
+      "name": "主线",
+      "node_ids": [
+        "start",
+        "n1",
+        "goal"
+      ]
+    }
+  ]
+}

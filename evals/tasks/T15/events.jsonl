@@ -1,0 +1,5 @@
+{"type":"goal.update","ts":"2026-12-25T10:00:00.000Z","sha256":"da5b963db189b9c6b28c36064d1a30a4edeb3001e0fee005c787d14442e5e00f","actor":"human"}
+{"type":"plan.import","ts":"2026-12-25T10:00:01.000Z","version":1,"sha256":"91ff49e908121cb0d4b065d4c8d493d26348e1bac83dc07a527d5fa90cd2abb7"}
+{"type":"route.select","ts":"2026-12-25T10:00:02.000Z","id":"rs-t15","route":"cache","actor":"agent"}
+{"type":"claim","ts":"2026-12-25T10:00:03.000Z","claim_id":"c-t15-1","node":"n2","text":"完成缓存路线评估","evidence":[{"kind":"file","path":"work/cache-eval.txt"}],"actor":"agent"}
+{"type":"claim","ts":"2026-12-25T10:00:04.000Z","claim_id":"c-t15-2","node":"n2","text":"汇总评估结论","evidence":[{"kind":"file","path":"work/cache-eval.txt"}],"actor":"agent"}

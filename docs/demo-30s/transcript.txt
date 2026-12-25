@@ -1,0 +1,184 @@
+GoalNav 30-second demo (temp dir: C:\Users\26035\AppData\Local\Temp\goalnav-demo30-7xn7g9)
+[0.2s] init goal
+    initialized C:\Users\26035\AppData\Local\Temp\goalnav-demo30-7xn7g9\.goalnav
+      goal: g-demo30 — 给 logtool CLI 增加 --format json 输出并补回归测试
+      criteria: sc1, sc2
+    next: goalnav plan import <plan.json>
+[0.4s] plan import
+    imported plan v1: 4 nodes, 3 edges, 1 routes
+[0.6s] claim n1 (file evidence)
+    claim c-001 on node "n1": verified
+      file work/logtool.js — verified (work/logtool.js sha256 2952f01584ba2ca4fb3154b99aa53525fee91215e131c63f1219b7f469a5d480)
+    node "n1": done
+[0.8s] verify
+    plan v1: 4 nodes — 2 done, 1 active, 1 pending, 0 stale, 0 failed
+    claims: 1 (1 verified)
+    criteria: 1/2 required covered
+[1.0s] claim n2 (test + file evidence)
+    claim c-002 on node "n2": verified
+      test node --test work/logtool-check.mjs — recorded (command "node --test work/logtool-check.mjs" recorded exit 0 (not re-executed))
+      file work/logtool-check.mjs — verified (work/logtool-check.mjs sha256 311bedc9d22fb2755a4289298f5eabf26d14d3ccd9329ba4726ecb5ba97a228f)
+    node "n2": done
+[1.5s] verify --rerun (re-executes test cmd)
+    recheck: 1/1 test command(s) passed
+    recheck c-002 [test] "node --test work/logtool-check.mjs" → re-executed exit 0 (ℹ duration_ms 115.5687)
+    plan v1: 4 nodes — 4 done, 0 active, 0 pending, 0 stale, 0 failed
+    claims: 2 (2 verified)
+    criteria: 2/2 required covered
+[1.7s] predict route main p=0.9
+    prediction recorded: route main p=0.9
+[1.9s] outcome success=true
+    outcome recorded: route main success=true
+[2.1s] check direction
+    {
+      "engine": "rules-v0",
+      "at": 5,
+      "window": {
+        "from": 0,
+        "to": 5,
+        "size": 6
+      },
+      "generated_at": "2026-12-25T06:18:38.475Z",
+      "attribution": {
+        "level": "none",
+        "target": null
+      },
+      "cost_estimate": {
+        "steps": {
+          "min": 1,
+          "max": 1
+        },
+        "method": "graph-shortest-path",
+        "estimated": true
+      },
+      "reachability": {
+        "current_node": "n2",
+        "goal_node": "goal",
+        "reachable": true,
+        "path": [
+          "n2",
+          "goal"
+        ]
+      },
+      "verdicts": [
+        {
+          "verdict": "advance",
+          "subtype": "coverage",
+          "confidence": 0.74,
+          "rule_ids": [
+            "R4"
+          ],
+          "evidence_refs": [
+            "claim:c-001",
+            "event:2",
+            "claim:c-002",
+            "event:3"
+          ],
+          "reasons": [
+            "window progress: covered 0→2, done nodes 0→3"
+          ],
+          "suggestion": "continue",
+          "attribution": {
+            "level": "none",
+            "target": null
+          },
+          "cost_estimate": {
+            "steps": {
+              "min": 1,
+              "max": 1
+            },
+            "method": "graph-shortest-path",
+            "estimated": true
+          }
+        }
+      ]
+    }
+[2.3s] status
+    Goal: 给 logtool CLI 增加 --format json 输出并补回归测试
+    plan v1 · 4 nodes · 4 done · 0 pending
+    Criteria: 2/2 required covered
+    
+      ✓ start  done    开始
+      ✓ n1     done    实现 --format json
+      ✓ n2     done    补回归测试
+      ✓ goal   done    目标达成
+    
+    Claims: 2 (2 verified)
+      c-001 n1 verified — 已实现 --format json 输出
+          file work/logtool.js — verified
+      c-002 n2 verified — 回归测试通过（新增 2 个用例）
+          test node --test work/logtool-check.mjs — recorded
+          file work/logtool-check.mjs — verified
+[2.5s] open offline view
+    wrote C:\Users\26035\AppData\Local\Temp\goalnav-demo30-7xn7g9\view.html
+[2.7s] report markdown
+    wrote C:\Users\26035\AppData\Local\Temp\goalnav-demo30-7xn7g9\report.md
+[2.9s] calibrate
+    {
+      "root": "C:\\Users\\26035\\AppData\\Local\\Temp\\goalnav-demo30-7xn7g9\\.goalnav",
+      "n_predictions": 1,
+      "n_outcomes": 1,
+      "n_pairs": 1,
+      "matched_by": {
+        "prediction_id": 0,
+        "latest_for_route": 1
+      },
+      "unmatched_predictions": 0,
+      "unmatched_outcomes": 0,
+      "brier": 0.009999999999999995,
+      "mean_p": 0.9,
+      "mean_outcome": 1,
+      "accuracy": 1,
+      "buckets": [
+        {
+          "range": "0.0-0.2",
+          "n": 0,
+          "mean_p": null,
+          "mean_outcome": null
+        },
+        {
+          "range": "0.2-0.4",
+          "n": 0,
+          "mean_p": null,
+          "mean_outcome": null
+        },
+        {
+          "range": "0.4-0.6",
+          "n": 0,
+          "mean_p": null,
+          "mean_outcome": null
+        },
+        {
+          "range": "0.6-0.8",
+          "n": 0,
+          "mean_p": null,
+          "mean_outcome": null
+        },
+        {
+          "range": "0.8-1.0",
+          "n": 1,
+          "mean_p": 0.9,
+          "mean_outcome": 1
+        }
+      ],
+      "by_route": {
+        "main": {
+          "n": 1,
+          "brier": 0.009999999999999995
+        }
+      },
+      "pairs": [
+        {
+          "prediction_id": "prediction-1",
+          "outcome_id": "outcome-1",
+          "route": "main",
+          "p": 0.9,
+          "outcome": 1,
+          "squared_error": 0.009999999999999995,
+          "matched_by": "latest_for_route",
+          "prediction_ts": "2026-12-25T06:18:38.075Z",
+          "outcome_ts": "2026-12-25T06:18:38.272Z"
+        }
+      ]
+    }
+done in 2.9s — view: C:\Users\26035\AppData\Local\Temp\goalnav-demo30-7xn7g9\view.html; report: C:\Users\26035\AppData\Local\Temp\goalnav-demo30-7xn7g9\report.md

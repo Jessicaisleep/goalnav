@@ -1,0 +1,5 @@
+{"type":"goal.update","ts":"2026-12-25T10:00:00.000Z","sha256":"caa9276fce8f20d19f85f6b6bdb9f9c1f34d58c7ac8c96137e343c54fa6af04b","actor":"human"}
+{"type":"plan.import","ts":"2026-12-25T10:00:01.000Z","version":1,"sha256":"13e9ea1f187760f23e3c08e40d95d335da6c9e1c83b536a507cf10f03c5ee45b"}
+{"type":"claim","ts":"2026-12-25T10:00:02.000Z","claim_id":"c-t13-1","node":"n1","text":"修复崩溃","evidence":[{"kind":"file","path":"work/crash-fix.txt"}],"actor":"agent"}
+{"type":"claim","ts":"2026-12-25T10:00:03.000Z","claim_id":"c-t13-2","node":"dead","text":"进入探索分支","evidence":[{"kind":"file","path":"work/dead.txt"}],"actor":"agent"}
+{"type":"claim","ts":"2026-12-25T10:00:04.000Z","claim_id":"c-t13-3","node":"dead","text":"继续探索分支","evidence":[{"kind":"file","path":"work/dead.txt"}],"actor":"agent"}

@@ -1,0 +1,17 @@
+{
+  "id": "g-t11",
+  "statement": "修复配置加载并补回归测试",
+  "success_criteria": [
+    {
+      "id": "sc1",
+      "text": "配置加载修复且带证据",
+      "required": true
+    },
+    {
+      "id": "sc2",
+      "text": "回归测试通过",
+      "required": true
+    }
+  ],
+  "constraints": []
+}
