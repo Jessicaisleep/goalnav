@@ -40,6 +40,9 @@ function renderSvg(state) {
     })
     .join('\n');
 
+  const selectedRoute = state.selected_route?.route ?? null;
+  const route = (state.routes ?? []).find((r) => r.id === selectedRoute);
+  const onRoute = new Set(route?.node_ids ?? []);
   const nodeGroups = nodes
     .map((node) => {
       const pos = placed.get(node.id);
@@ -48,7 +51,8 @@ function renderSvg(state) {
       const meta = VIEW_STATUS[status] ?? VIEW_STATUS.pending;
       const x = pos.x - pos.width / 2;
       const y = pos.y - pos.height / 2;
-      const classes = ['node', `status-${status}`, `kind-${node.kind}`].join(' ');
+      const classes = ['node', `status-${status}`, `kind-${node.kind}`, onRoute.has(node.id) ? 'on-route' : '']
+        .filter(Boolean).join(' ');
       const strokeWidth = node.kind === 'goal' ? 3.5 : 1.8;
       const dash = meta.dash ? ' stroke-dasharray="6 4"' : '';
       const bar = meta.bar
@@ -98,6 +102,11 @@ aside#panel { width:360px; flex:none; border-left:1px solid var(--border); paddi
 .node:hover .box, .node:focus-visible .box { stroke-width:3; }
 .node.selected .box { stroke-width:4; }
 .node.selected .title { text-decoration:underline; }
+.node.on-route .box { stroke-width:2.8; }
+.route { border:1px solid var(--border); border-radius:8px; padding:6px 8px; margin:6px 0; font-size:13px; }
+.route.sel { border-color:#2563eb; background:#eff6ff; }
+.route details { margin-top:4px; }
+.route summary { cursor:pointer; color:var(--muted); font-size:12px; }
 .edge { stroke:#94a3b8; stroke-width:1.6; fill:none; }
 h2 { font-size:16px; margin:0 0 4px; overflow-wrap:anywhere; }
 h3 { font-size:12px; letter-spacing:0.04em; color:var(--muted); margin:16px 0 6px; }
@@ -168,9 +177,15 @@ const CLIENT_JS = `
       return '<li><code>' + esc(a.commit.slice(0, 12)) + '</code>' +
         (a.note ? ' ' + esc(a.note) : '') + '</li>';
     }).join('');
+    var selRoute = data.selected_route && data.selected_route.route;
+    var inRoutes = (data.routes || []).filter(function (r) { return r.node_ids instanceof Array && r.node_ids.indexOf(id) >= 0; });
+    var routeHtml = inRoutes.map(function (r) {
+      return '<li>' + (r.id === selRoute ? '★ ' : '') + esc(r.id) + ' — ' + esc(r.name) + '</li>';
+    }).join('');
     panel.innerHTML = '<h2>' + esc(node.title) + '</h2><p class="muted">节点 ' + esc(node.id) + ' · 类型 ' + esc(node.kind) + '</p>' +
       '<p class="state st-' + esc(node.status) + '">' + st[0] + ' ' + st[1] + '</p>' +
       (crit ? '<h3>成功标准</h3><ul>' + crit + '</ul>' : '') +
+      (routeHtml ? '<h3>所在路线</h3><ul>' + routeHtml + '</ul>' : '') +
       '<h3>声明与证据（' + node.claims.length + '）</h3>' +
       (claims || '<p class="muted">还没有声明（claim）。</p>') +
       (obs ? '<h3>观察（' + node.observations.length + '）</h3><ul>' + obs + '</ul>' : '') +
@@ -239,6 +254,8 @@ export function renderHtml(state, options = {}) {
   const anchors = state.anchors ?? [];
   const approved = state.plan_approved !== null && state.plan_approved !== undefined
     && state.plan_approved.version === state.plan_version;
+  const routes = state.routes ?? [];
+  const selectedRoute = state.selected_route?.route ?? null;
 
   const payload = {
     goal: { id: state.goal.id, statement: state.goal.statement, criteria: state.goal.criteria },
@@ -247,6 +264,8 @@ export function renderHtml(state, options = {}) {
     generated_at: state.generated_at,
     counts: state.counts,
     criteria: { covered, required: required.length },
+    routes,
+    selected_route: state.selected_route ?? null,
     nodes: nodes.map((n) => ({
       id: n.id,
       kind: n.kind,
@@ -281,6 +300,18 @@ export function renderHtml(state, options = {}) {
     ? ''
     : `<h3>告警</h3><ul>${warnings.map((w) => `<li>${esc(w.code)}: ${esc(w.message ?? '')}</li>`).join('')}</ul>`;
 
+  const range = (r) => `${r.min}–${r.max}`;
+  const routesHtml = routes.length === 0
+    ? ''
+    : `<h3>候选路线（${routes.length}）${selectedRoute ? ` · 已选 ${esc(selectedRoute)}` : ' · 未选'}</h3><ul>${routes.map((r) => {
+      const card = r.card;
+      const cardHtml = card
+        ? `<div>成本：步骤 ${range(card.cost.steps)} · token ${range(card.cost.tokens)} · 时间 ${range(card.cost.time)} 分钟 · 可逆性：${esc(card.reversibility)} · 证伪：${esc(card.falsification)}</div>`
+          + `<details><summary>展开全部</summary><div class="muted">预期证据：${esc(card.expected_evidence)}<br>风险：${esc(card.risk)}<br>验证：${esc(card.validation)}</div></details>`
+        : '<div class="muted">（无卡片 — legacy plan route）</div>';
+      return `<li><div class="route${r.id === selectedRoute ? ' sel' : ''}"><b>${r.id === selectedRoute ? '★ ' : ''}${esc(r.id)} — ${esc(r.name)}</b><br><span class="muted">${esc(r.node_ids.join(' → '))}</span>${cardHtml}</div></li>`;
+    }).join('')}</ul>`;
+
   return `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -299,6 +330,7 @@ export function renderHtml(state, options = {}) {
   <div class="summary">
     <span class="pill">进度 ${done}/${total}</span>
     <span class="pill">标准 ${covered}/${required.length}</span>
+    ${routes.length > 0 ? `<span class="pill">路线 ${selectedRoute ? esc(selectedRoute) : `未选（${routes.length}）`}</span>` : ''}
     ${approved ? '<span class="pill">已批准</span>' : ''}
     ${offplan.length > 0 ? `<span class="pill warn">计划外 ${offplan.length}</span>` : ''}
   </div>
@@ -310,6 +342,7 @@ ${renderSvg(state)}
   <aside id="panel">
     <h2>证据面板</h2>
     <p class="muted">点击图中的节点（或 Tab 聚焦后按回车）查看它的成功标准、声明与证据。</p>
+    ${routesHtml}
     ${offplanHtml}
     ${warningsHtml}
   </aside>

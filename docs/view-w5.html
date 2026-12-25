@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GoalNav — 给 demo CLI 增加 --json 输出，且不破坏现有文本输出</title>
+<style>
+:root { --border:#e5e7eb; --muted:#6b7280; --ink:#111827; --bg:#f8fafc; }
+* { box-sizing: border-box; }
+body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; color:var(--ink); background:#fff; }
+header { display:flex; align-items:flex-start; gap:14px; padding:12px 20px; border-bottom:1px solid var(--border); background:var(--bg); }
+.brand { font-weight:700; font-size:15px; letter-spacing:-0.02em; white-space:nowrap; }
+.titles { min-width:0; }
+h1 { font-size:16px; margin:0 0 4px; overflow-wrap:anywhere; }
+.meta { margin:0; font-size:12px; color:var(--muted); }
+.summary { margin-left:auto; display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
+.pill { font-size:12px; border:1px solid var(--border); border-radius:999px; padding:3px 10px; background:#fff; white-space:nowrap; }
+.pill.warn { border-color:#f97316; color:#9a3412; background:#fff7ed; }
+main { display:flex; height: calc(100vh - 128px); min-height:0; }
+.canvas { flex:1; min-width:0; overflow:auto; padding:10px; background:#fff; display:flex; align-items:center; justify-content:center; }
+svg#graph { display:block; width:100%; height:100%; min-width:0; min-height:0; }
+aside#panel { width:360px; flex:none; border-left:1px solid var(--border); padding:14px 18px; overflow:auto; background:#fff; }
+.legend { border-top:1px solid var(--border); padding:8px 20px; display:flex; flex-wrap:wrap; gap:6px 14px; font-size:12px; color:var(--muted); background:var(--bg); }
+.lg i { display:inline-block; width:12px; height:12px; border:1.5px solid; border-radius:3px; margin-right:4px; vertical-align:-2px; }
+.node { cursor:pointer; outline:none; }
+.node:hover .box, .node:focus-visible .box { stroke-width:3; }
+.node.selected .box { stroke-width:4; }
+.node.selected .title { text-decoration:underline; }
+.node.on-route .box { stroke-width:2.8; }
+.route { border:1px solid var(--border); border-radius:8px; padding:6px 8px; margin:6px 0; font-size:13px; }
+.route.sel { border-color:#2563eb; background:#eff6ff; }
+.route details { margin-top:4px; }
+.route summary { cursor:pointer; color:var(--muted); font-size:12px; }
+.edge { stroke:#94a3b8; stroke-width:1.6; fill:none; }
+h2 { font-size:16px; margin:0 0 4px; overflow-wrap:anywhere; }
+h3 { font-size:12px; letter-spacing:0.04em; color:var(--muted); margin:16px 0 6px; }
+.muted { color:var(--muted); font-size:12px; }
+.state { font-weight:600; font-size:13px; margin:8px 0; }
+.st-done { color:#065f46; } .st-active { color:#92400e; } .st-pending { color:#6b7280; } .st-stale { color:#9a3412; } .st-failed { color:#991b1b; }
+ul { margin:6px 0; padding-left:18px; font-size:13px; }
+li { margin:4px 0; overflow-wrap:anywhere; }
+.claim { border:1px solid var(--border); border-radius:8px; padding:8px 10px; margin:8px 0; }
+.claim p { margin:6px 0; font-size:13px; }
+.claim-head { font-size:12px; }
+.ev { font-size:11px; border-radius:999px; padding:1px 7px; border:1px solid; }
+.ev-verified { color:#065f46; border-color:#10b981; background:#ecfdf5; }
+.ev-recorded { color:#1e40af; border-color:#3b82f6; background:#eff6ff; }
+.ev-invalid { color:#991b1b; border-color:#ef4444; background:#fef2f2; }
+.ev-stale { color:#9a3412; border-color:#f97316; background:#fff7ed; }
+code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size:12px; }
+.empty { color:var(--muted); padding:24px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">GoalNav</div>
+  <div class="titles">
+    <h1>目标：给 demo CLI 增加 --json 输出，且不破坏现有文本输出</h1>
+    <p class="meta">plan v1 · 生成于 2026-12-25T10:00:00.000Z</p>
+  </div>
+  <div class="summary">
+    <span class="pill">进度 1/7</span>
+    <span class="pill">标准 0/2</span>
+    <span class="pill">路线 fast</span>
+    
+    
+  </div>
+</header>
+<main>
+  <div class="canvas">
+<svg id="graph" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 748" width="340" height="748" preserveAspectRatio="xMidYMid meet" role="img" aria-label="计划 DAG">
+  <defs>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L8,4 L0,8 z" fill="#94a3b8" />
+    </marker>
+  </defs>
+<path class="edge" d="M 170 672 L 170 644 L 170 616" marker-end="url(#arrow)" />
+<path class="edge" d="M 170 564 L 170 536 L 170 508" marker-end="url(#arrow)" />
+<path class="edge" d="M 170 456 L 170 428 L 170 400" marker-end="url(#arrow)" />
+<path class="edge" d="M 170 348 L 170 320 L 170 292" marker-end="url(#arrow)" />
+<path class="edge" d="M 170 240 L 170 212 L 170 184" marker-end="url(#arrow)" />
+<path class="edge" d="M 170 132 L 170 104 L 170 76" marker-end="url(#arrow)" />
+<g class="node status-done kind-start" data-id="start" tabindex="0" role="button" aria-label="开始 — 完成·已验证">
+  <rect class="box" x="90" y="672" width="160" height="52" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="1.8" />
+  
+  <text class="title" x="170" y="695" text-anchor="middle" font-size="12" font-weight="600" fill="#111827">开始</text>
+  <text class="state-text" x="170" y="712" text-anchor="middle" font-size="11" fill="#065f46">✓ 完成·已验证</text>
+</g>
+<g class="node status-pending kind-step on-route" data-id="n1" tabindex="0" role="button" aria-label="读代码与测试 — 待办">
+  <rect class="box" x="90" y="564" width="160" height="52" rx="10" fill="#ffffff" stroke="#9ca3af" stroke-width="1.8" />
+  
+  <text class="title" x="170" y="587" text-anchor="middle" font-size="12" font-weight="600" fill="#111827">读代码与测试</text>
+  <text class="state-text" x="170" y="604" text-anchor="middle" font-size="11" fill="#374151">○ 待办</text>
+</g>
+<g class="node status-pending kind-decision on-route" data-id="n2" tabindex="0" role="button" aria-label="选择实现方式（新文件 / 改现有） — 待办">
+  <rect class="box" x="36" y="456" width="268" height="52" rx="10" fill="#ffffff" stroke="#9ca3af" stroke-width="1.8" />
+  
+  <text class="title" x="170" y="479" text-anchor="middle" font-size="12" font-weight="600" fill="#111827">◇ 选择实现方式（新文件 / 改现有）</text>
+  <text class="state-text" x="170" y="496" text-anchor="middle" font-size="11" fill="#374151">○ 待办</text>
+</g>
+<g class="node status-pending kind-step on-route" data-id="n3" tabindex="0" role="button" aria-label="实现 --json — 待办">
+  <rect class="box" x="90" y="348" width="160" height="52" rx="10" fill="#ffffff" stroke="#9ca3af" stroke-width="1.8" />
+  
+  <text class="title" x="170" y="371" text-anchor="middle" font-size="12" font-weight="600" fill="#111827">实现 --json</text>
+  <text class="state-text" x="170" y="388" text-anchor="middle" font-size="11" fill="#374151">○ 待办</text>
+</g>
+<g class="node status-pending kind-step on-route" data-id="n4" tabindex="0" role="button" aria-label="跑测试 — 待办">
+  <rect class="box" x="90" y="240" width="160" height="52" rx="10" fill="#ffffff" stroke="#9ca3af" stroke-width="1.8" />
+  
+  <text class="title" x="170" y="263" text-anchor="middle" font-size="12" font-weight="600" fill="#111827">跑测试</text>
+  <text class="state-text" x="170" y="280" text-anchor="middle" font-size="11" fill="#374151">○ 待办</text>
+</g>
+<g class="node status-pending kind-step" data-id="n5" tabindex="0" role="button" aria-label="更新 README 与 --help 文案 — 待办">
+  <rect class="box" x="24" y="132" width="292" height="52" rx="10" fill="#ffffff" stroke="#9ca3af" stroke-width="1.8" />
+  
+  <text class="title" x="170" y="155" text-anchor="middle" font-size="12" font-weight="600" fill="#111827">更新 README 与 --help 文案</text>
+  <text class="state-text" x="170" y="172" text-anchor="middle" font-size="11" fill="#374151">○ 待办</text>
+</g>
+<g class="node status-pending kind-goal" data-id="goal" tabindex="0" role="button" aria-label="--json 可用且无回归 — 待办">
+  <rect class="box" x="72" y="24" width="196" height="52" rx="10" fill="#ffffff" stroke="#9ca3af" stroke-width="3.5" />
+  
+  <text class="title" x="170" y="47" text-anchor="middle" font-size="12" font-weight="600" fill="#111827">--json 可用且无回归</text>
+  <text class="state-text" x="170" y="64" text-anchor="middle" font-size="11" fill="#374151">○ 待办</text>
+</g>
+</svg>
+  </div>
+  <aside id="panel">
+    <h2>证据面板</h2>
+    <p class="muted">点击图中的节点（或 Tab 聚焦后按回车）查看它的成功标准、声明与证据。</p>
+    <h3>候选路线（3） · 已选 fast</h3><ul><li><div class="route"><b>main — 主路线（顺序全流程）</b><br><span class="muted">n1 → n2 → n3 → n4 → n5</span><div>成本：步骤 5–6 · token 3000–6000 · 时间 15–40 分钟 · 可逆性：easy · 证伪：现有文本输出的快照测试出现差异</div><details><summary>展开全部</summary><div class="muted">预期证据：新增 --json 分支的实现与测试用例，现有测试全部通过<br>风险：README 文案与 --help 不一致（低）<br>验证：运行 node --test，并手工对比 --json 与文本输出</div></details></div></li><li><div class="route sel"><b>★ fast — 快速通道（跳过文档）</b><br><span class="muted">n1 → n2 → n3 → n4</span><div>成本：步骤 4–5 · token 2000–4000 · 时间 10–25 分钟 · 可逆性：easy · 证伪：测试失败或 JSON 解析报错</div><details><summary>展开全部</summary><div class="muted">预期证据：实现改动 + 通过的测试输出<br>风险：文档与 --help 未同步（中）<br>验证：运行 node --test 并用 jq 校验 --json 输出</div></details></div></li><li><div class="route"><b>docs-first — 文档先行路线</b><br><span class="muted">n1 → n2 → n3 → n5 → n4</span><div>成本：步骤 5–7 · token 3500–7000 · 时间 20–45 分钟 · 可逆性：moderate · 证伪：文档描述的行为与实现输出不一致</div><details><summary>展开全部</summary><div class="muted">预期证据：更新后的 README / --help 文案与最终测试输出<br>风险：文档早于实现，可能反复返工（中）<br>验证：按 README 逐条执行命令核对输出</div></details></div></li></ul>
+    
+    
+  </aside>
+</main>
+<footer class="legend">
+  <span class="lg"><i style="background:#ffffff;border-color:#9ca3af"></i>○ 待办</span>
+  <span class="lg"><i style="background:#fffbeb;border-color:#f59e0b"></i>◐ 进行中</span>
+  <span class="lg"><i style="background:#ecfdf5;border-color:#10b981"></i>✓ 完成·已验证</span>
+  <span class="lg"><i style="background:#fef2f2;border-color:#ef4444"></i>✗ 失败</span>
+  <span class="lg"><i style="background:#fff7ed;border-color:#f97316"></i>⚠ 证据失效</span>
+  <span class="lg">粗边 = goal 节点</span>
+  <span class="lg">◇ = 决策</span>
+  <span class="lg">虚线 = 证据失效</span>
+</footer>
+<script id="data" type="application/json">{"goal":{"id":"g-demo","statement":"给 demo CLI 增加 --json 输出，且不破坏现有文本输出","criteria":{"sc1":{"id":"sc1","text":"新增 --json 参数且输出为合法 JSON","required":true,"covered":false,"claimed_by":[],"covered_by":[]},"sc2":{"id":"sc2","text":"现有测试全部通过，文本输出格式不变","required":true,"covered":false,"claimed_by":[],"covered_by":[]}}},"plan_version":1,"plan_approved":null,"generated_at":"2026-12-25T10:00:00.000Z","counts":{"pending":6,"active":0,"done":1,"stale":0,"failed":0,"total":7},"criteria":{"covered":0,"required":2},"routes":[{"id":"main","name":"主路线（顺序全流程）","node_ids":["n1","n2","n3","n4","n5"],"card":{"expected_evidence":"新增 --json 分支的实现与测试用例，现有测试全部通过","cost":{"steps":{"min":5,"max":6},"tokens":{"min":3000,"max":6000},"time":{"min":15,"max":40}},"risk":"README 文案与 --help 不一致（低）","reversibility":"easy","falsification":"现有文本输出的快照测试出现差异","validation":"运行 node --test，并手工对比 --json 与文本输出"}},{"id":"fast","name":"快速通道（跳过文档）","node_ids":["n1","n2","n3","n4"],"card":{"expected_evidence":"实现改动 + 通过的测试输出","cost":{"steps":{"min":4,"max":5},"tokens":{"min":2000,"max":4000},"time":{"min":10,"max":25}},"risk":"文档与 --help 未同步（中）","reversibility":"easy","falsification":"测试失败或 JSON 解析报错","validation":"运行 node --test 并用 jq 校验 --json 输出"}},{"id":"docs-first","name":"文档先行路线","node_ids":["n1","n2","n3","n5","n4"],"card":{"expected_evidence":"更新后的 README / --help 文案与最终测试输出","cost":{"steps":{"min":5,"max":7},"tokens":{"min":3500,"max":7000},"time":{"min":20,"max":45}},"risk":"文档早于实现，可能反复返工（中）","reversibility":"moderate","falsification":"文档描述的行为与实现输出不一致","validation":"按 README 逐条执行命令核对输出"}}],"selected_route":{"route":"fast","branch":null,"ts":"2026-12-25T10:00:00.000Z","actor":"agent"},"nodes":[{"id":"start","kind":"start","title":"开始","status":"done","criteria":[],"claims":[],"observations":[],"anchors":[]},{"id":"n1","kind":"step","title":"读代码与测试","status":"pending","criteria":["sc1"],"claims":[],"observations":[],"anchors":[]},{"id":"n2","kind":"decision","title":"选择实现方式（新文件 / 改现有）","status":"pending","criteria":["sc1"],"claims":[],"observations":[],"anchors":[]},{"id":"n3","kind":"step","title":"实现 --json","status":"pending","criteria":["sc1"],"claims":[],"observations":[],"anchors":[]},{"id":"n4","kind":"step","title":"跑测试","status":"pending","criteria":["sc2"],"claims":[],"observations":[],"anchors":[]},{"id":"n5","kind":"step","title":"更新 README 与 --help 文案","status":"pending","criteria":["sc1"],"claims":[],"observations":[],"anchors":[]},{"id":"goal","kind":"goal","title":"--json 可用且无回归","status":"pending","criteria":["sc1","sc2"],"claims":[],"observations":[],"anchors":[]}],"offplan":[],"offplan_counts":{"total":0,"claim":0,"observation":0,"anchor":0},"warnings":[]}</script>
+<script>
+(function () {
+  var data = JSON.parse(document.getElementById('data').textContent);
+  var graph = document.getElementById('graph');
+  var panel = document.getElementById('panel');
+  var STATUS = {
+    pending: ['○', '待办'], active: ['◐', '进行中'], done: ['✓', '完成·已验证'],
+    failed: ['✗', '失败'], stale: ['⚠', '证据失效']
+  };
+  var byId = {};
+  data.nodes.forEach(function (n) { byId[n.id] = n; });
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function evidence(e) {
+    var target = e.kind === 'git' ? e.commit : e.kind === 'test' ? e.cmd + ' (exit ' + e.exit + ')' : e.path;
+    var sha = e.sha256 ? '<br><span class="muted">sha256 ' + esc(e.sha256) + '</span>' : '';
+    return '<li><span class="ev ev-' + esc(e.status) + '">' + esc(e.status) + '</span> ' + esc(e.kind) +
+      ' <code>' + esc(target) + '</code>' + sha + '</li>';
+  }
+  function show(id) {
+    var node = byId[id];
+    if (!node) return;
+    if (graph) {
+      graph.querySelectorAll('.node').forEach(function (el) {
+        el.classList.toggle('selected', el.getAttribute('data-id') === id);
+      });
+    }
+    var st = STATUS[node.status] || [node.status, node.status];
+    var crit = node.criteria.map(function (cid) {
+      var c = data.goal.criteria[cid];
+      return c ? '<li>' + (c.covered ? '✓' : '○') + ' ' + esc(c.text) + '</li>' : '<li>' + esc(cid) + '</li>';
+    }).join('');
+    var claims = node.claims.map(function (c) {
+      var ev = c.evidence.length ? c.evidence.map(evidence).join('') : '<li class="muted">（无证据）</li>';
+      return '<div class="claim"><div class="claim-head"><span class="ev ev-' + esc(c.status) + '">' + esc(c.status) +
+        '</span> ' + esc(c.id) + (c.ts ? ' · ' + esc(c.ts.slice(0, 19).replace('T', ' ')) : '') + '</div><p>' +
+        esc(c.text) + '</p><ul>' + ev + '</ul></div>';
+    }).join('');
+    var obs = (node.observations || []).map(function (o) {
+      return '<li><code>' + esc(o.kind) + '</code> ' + esc(o.summary) +
+        (o.ts ? ' <span class="muted">· ' + esc(o.ts.slice(0, 19).replace('T', ' ')) + '</span>' : '') + '</li>';
+    }).join('');
+    var anchors = (node.anchors || []).map(function (a) {
+      return '<li><code>' + esc(a.commit.slice(0, 12)) + '</code>' +
+        (a.note ? ' ' + esc(a.note) : '') + '</li>';
+    }).join('');
+    var selRoute = data.selected_route && data.selected_route.route;
+    var inRoutes = (data.routes || []).filter(function (r) { return r.node_ids instanceof Array && r.node_ids.indexOf(id) >= 0; });
+    var routeHtml = inRoutes.map(function (r) {
+      return '<li>' + (r.id === selRoute ? '★ ' : '') + esc(r.id) + ' — ' + esc(r.name) + '</li>';
+    }).join('');
+    panel.innerHTML = '<h2>' + esc(node.title) + '</h2><p class="muted">节点 ' + esc(node.id) + ' · 类型 ' + esc(node.kind) + '</p>' +
+      '<p class="state st-' + esc(node.status) + '">' + st[0] + ' ' + st[1] + '</p>' +
+      (crit ? '<h3>成功标准</h3><ul>' + crit + '</ul>' : '') +
+      (routeHtml ? '<h3>所在路线</h3><ul>' + routeHtml + '</ul>' : '') +
+      '<h3>声明与证据（' + node.claims.length + '）</h3>' +
+      (claims || '<p class="muted">还没有声明（claim）。</p>') +
+      (obs ? '<h3>观察（' + node.observations.length + '）</h3><ul>' + obs + '</ul>' : '') +
+      (anchors ? '<h3>锚定（' + node.anchors.length + '）</h3><ul>' + anchors + '</ul>' : '');
+    panel.scrollTop = 0;
+  }
+  if (graph) {
+    graph.addEventListener('click', function (ev) {
+      var el = ev.target.closest('.node');
+      if (el) show(el.getAttribute('data-id'));
+    });
+    graph.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Enter' && ev.key !== ' ') return;
+      var el = ev.target.closest('.node');
+      if (!el) return;
+      ev.preventDefault();
+      show(el.getAttribute('data-id'));
+    });
+  }
+  var initial = decodeURIComponent(location.hash.slice(1));
+  if (initial && byId[initial]) show(initial);
+})();
+</script>
+
+</body>
+</html>

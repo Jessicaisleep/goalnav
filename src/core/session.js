@@ -1,7 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { GoalSchema } from '../schema/goal.js';
-import { ClaimEventSchema, EvidenceSchema, ObservationEventSchema } from '../schema/event.js';
+import {
+  ClaimEventSchema,
+  EvidenceSchema,
+  ObservationEventSchema,
+  RouteSelectEventSchema,
+} from '../schema/event.js';
 import { validatePlan } from './validate-plan.js';
 import {
   appendEvent,
@@ -17,8 +22,9 @@ import {
 } from './store.js';
 import { sha256File, sha256Text } from './hash.js';
 import { resolveCommit } from './evidence.js';
-import { computeState, computeDrift } from './state.js';
+import { computeState, computeDrift, deriveRoutes } from './state.js';
 import { adjudicate } from './direction.js';
+import { switchRouteBranch, validateRouteAgainstPlan } from './routes.js';
 
 /**
  * Shared operation layer for the CLI, MCP server, Claude Code hooks and the
@@ -157,10 +163,18 @@ export function summarizeState(state) {
           version: state.plan.version,
           nodes: state.plan.nodes.length,
           edges: state.plan.edges.length,
-          routes: (state.plan.routes ?? []).map((r) => ({ id: r.id, name: r.name })),
+          routes: (state.plan.routes ?? []).map((r) => ({ id: r.id, name: r.name, has_card: Boolean(r.card) })),
+          selected_route: state.selected_route?.route ?? null,
         }
       : null,
     plan_approved: Boolean(state.plan_approved),
+    routes: (state.plan?.routes ?? []).map((r) => ({
+      id: r.id,
+      name: r.name,
+      node_ids: r.node_ids,
+      card: r.card ?? null,
+    })),
+    selected_route: state.selected_route ?? null,
     progress: {
       required: required.length,
       covered,
@@ -323,7 +337,7 @@ export function appendClaim({
     );
   }
   if (route !== undefined) {
-    const routes = (plan.routes ?? []).map((r) => r.id);
+    const routes = deriveRoutes(plan, readEvents(root)).routes.map((r) => r.id);
     if (!routes.includes(route)) {
       throw new SessionError(
         `unknown route "${route}" in plan v${plan.version} (known: ${routes.join(', ') || 'none'})`,
@@ -382,6 +396,117 @@ export function appendObservation({
   const state = deriveAndPersist(root, { now, cwd: workdir });
   return {
     observation: { node: node ?? null, known, kind: parsed.data.kind, summary, ts: now },
+    state: summarizeState(state),
+  };
+}
+
+/**
+ * Register routes (each needs a complete card) as `route.add` events.
+ * No plan version bump: adding alternatives does not change the task graph.
+ */
+export function addRoutes({
+  cwd = process.cwd(),
+  root: rootArg,
+  routes,
+  actor = 'agent',
+  now = new Date().toISOString(),
+} = {}) {
+  const root = projectRoot({ cwd, root: rootArg });
+  const workdir = path.dirname(root);
+  requireGoal(root);
+  const plan = readLatestPlan(root);
+  if (!plan) throw new SessionError('no plan imported yet: submit a plan first', 'USAGE');
+  if (!Array.isArray(routes) || routes.length === 0) {
+    throw new SessionError('routes must be a non-empty array', 'VALIDATION');
+  }
+  const existing = new Set(deriveRoutes(plan, readEvents(root)).routes.map((r) => r.id));
+  const seen = new Set();
+  const issues = [];
+  const normalized = [];
+  routes.forEach((input, i) => {
+    const res = validateRouteAgainstPlan(plan, input);
+    if (!res.valid) {
+      for (const issue of res.errors) {
+        issues.push(`${i}.${issue.path || '(root)'} [${issue.code}]: ${issue.message}`);
+      }
+    } else if (existing.has(res.route.id) || seen.has(res.route.id)) {
+      issues.push(`${i}.id [dup-route-id]: route id "${res.route.id}" already exists`);
+    } else {
+      seen.add(res.route.id);
+      normalized.push(res.route);
+    }
+  });
+  if (issues.length > 0) {
+    throw new SessionError(`route invalid: ${issues.join('; ')}`, 'VALIDATION', { issues });
+  }
+  for (const route of normalized) {
+    appendEvent(root, { type: 'route.add', ts: now, route, actor });
+  }
+  const state = deriveAndPersist(root, { now, cwd: workdir });
+  return { routes: normalized, state: summarizeState(state) };
+}
+
+export function addRoute({ cwd = process.cwd(), root: rootArg, route, now, actor } = {}) {
+  const result = addRoutes({ cwd, root: rootArg, routes: [route], now, actor });
+  return { route: result.routes[0], state: result.state };
+}
+
+/** Routes merged from plan + route.add events, and the selected route. */
+export function listRoutes({ cwd = process.cwd(), root: rootArg } = {}) {
+  const root = projectRoot({ cwd, root: rootArg });
+  requireGoal(root);
+  const plan = readLatestPlan(root);
+  if (!plan) throw new SessionError('no plan imported yet: submit a plan first', 'USAGE');
+  const { routes, selected } = deriveRoutes(plan, readEvents(root));
+  return {
+    routes: routes.map((r) => ({ id: r.id, name: r.name, node_ids: r.node_ids, card: r.card ?? null })),
+    selected_route: selected,
+  };
+}
+
+/**
+ * Select a route: optionally switch to its git branch (WIP commit first, the
+ * .goalnav ledger stays untracked so events survive), then append route.select.
+ */
+export function selectRoute({
+  cwd = process.cwd(),
+  root: rootArg,
+  route: routeId,
+  actor = 'agent',
+  git = true,
+  now = new Date().toISOString(),
+} = {}) {
+  const root = projectRoot({ cwd, root: rootArg });
+  const workdir = path.dirname(root);
+  const goal = requireGoal(root);
+  const plan = readLatestPlan(root);
+  if (!plan) throw new SessionError('no plan imported yet: submit a plan first', 'USAGE');
+  const { routes } = deriveRoutes(plan, readEvents(root));
+  const found = routes.find((r) => r.id === routeId);
+  if (!found) {
+    throw new SessionError(
+      `unknown route "${String(routeId)}" (known: ${routes.map((r) => r.id).join(', ') || 'none'})`,
+      'VALIDATION',
+    );
+  }
+  let gitResult = { repo: false, branch: null, from: null, created: false, switched: false, wipCommit: null };
+  if (git) {
+    try {
+      gitResult = switchRouteBranch({ workdir, goalId: goal.id, routeId, now });
+    } catch (err) {
+      throw new SessionError(`cannot select route "${routeId}": ${err.message}`, 'GIT');
+    }
+  }
+  const draft = { type: 'route.select', ts: now, route: routeId, actor };
+  if (gitResult.branch) draft.branch = gitResult.branch;
+  const parsed = RouteSelectEventSchema.safeParse(draft);
+  if (!parsed.success) throw validationError('route.select', parsed.error);
+  appendEvent(root, parsed.data);
+  const state = deriveAndPersist(root, { now, cwd: workdir });
+  return {
+    route: { id: found.id, name: found.name, node_ids: found.node_ids, card: found.card ?? null },
+    branch: gitResult.branch,
+    git: gitResult,
     state: summarizeState(state),
   };
 }

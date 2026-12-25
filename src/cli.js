@@ -32,7 +32,20 @@ import { adjudicate, isDrift } from './core/direction.js';
 import { startGoalnavServer } from './core/serve.js';
 import { sha256File, sha256Text } from './core/hash.js';
 import { renderHtml } from './view/render.js';
-import { buildSummary, projectRoot } from './core/session.js';
+import {
+  addRoute,
+  addRoutes,
+  buildSummary,
+  listRoutes,
+  projectRoot,
+  selectRoute,
+  SessionError,
+} from './core/session.js';
+import {
+  generateRouteSkeletons,
+  requestRoutesFromLlm,
+  validateRouteAgainstPlan,
+} from './core/routes.js';
 
 const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
@@ -46,7 +59,8 @@ Usage:
 
 Commands:
   init      Initialize .goalnav/ from a goal charter
-  plan      Validate or import a plan DAG (plan validate | plan import)
+  plan      Validate, import or generate routes (plan validate | plan import | plan route)
+  route     Manage candidate routes (route add | route list | route select)
   claim     Append a progress claim bound to evidence
   observe   Append an observation event (off-plan when node is missing/unknown)
   anchor    Bind a plan node to a git commit
@@ -236,12 +250,265 @@ function cmdInit(argv) {
 
 // ---------------------------------------------------------------- plan ------
 
-function cmdPlan(argv) {
-  const parsed = parse(argv, { goal: { type: 'string' } });
+async function cmdPlan(argv) {
+  const parsed = parse(argv, {
+    goal: { type: 'string' },
+    out: { type: 'string' },
+    file: { type: 'string' },
+    llm: { type: 'string' },
+    model: { type: 'string' },
+    now: { type: 'string' },
+  });
   const [sub, ...rest] = parsed.positionals;
   if (sub === 'validate') return planValidate(rest, parsed.values);
   if (sub === 'import') return planImport(rest);
-  throw new CliError('usage: goalnav plan <validate|import> ...', EXIT.USAGE);
+  if (sub === 'route') return planRoute(rest, parsed.values);
+  throw new CliError('usage: goalnav plan <validate|import|route> ...', EXIT.USAGE);
+}
+
+function asCliError(err) {
+  if (err instanceof CliError) return err;
+  if (err instanceof SessionError) {
+    return new CliError(err.message, err.code === 'VALIDATION' ? EXIT.VALIDATION : EXIT.USAGE);
+  }
+  return err;
+}
+
+/**
+ * `goalnav plan route`:
+ *   --out <file>  write 2–3 candidate route skeletons (+ card template) for
+ *                 the host agent to fill in
+ *   --file <f>    validate host-agent-produced routes (2–3, complete cards)
+ *                 and register them as route.add events
+ *   --llm <url>   optional OpenAI-compatible endpoint proposes the routes
+ */
+async function planRoute(rest, values) {
+  if (rest.length > 0) {
+    throw new CliError('usage: goalnav plan route (--out <file> | --file <routes.json> | --llm <endpoint>)', EXIT.USAGE);
+  }
+  const cwd = process.cwd();
+  const root = resolveRoot(cwd);
+  const goal = readGoal(root);
+  if (!goal) {
+    throw new CliError('not initialized: run "goalnav init --file <goal.json>" first', EXIT.USAGE);
+  }
+  const plan = readLatestPlan(root);
+  if (!plan) {
+    throw new CliError('no plan imported yet: run "goalnav plan import <plan.json>" first', EXIT.USAGE);
+  }
+  const now = values.now ?? new Date().toISOString();
+  if (values.out) {
+    const routes = generateRouteSkeletons(plan);
+    const template = {
+      format: 'goalnav.routes/1',
+      goal: { id: goal.id, statement: goal.statement },
+      plan_version: plan.version,
+      instructions:
+        'Fill in card for each route (keep 2–3 routes), then run: goalnav plan route --file <this file>. ' +
+        'Card fields: expected_evidence, cost {steps,tokens,time each {min,max}}, risk, reversibility (easy|moderate|hard), falsification, validation.',
+      card_schema: {
+        expected_evidence: 'string — 预期证据增量（新增/更新的证据）',
+        cost: 'steps / tokens / time（分钟）三个区间，各 { min, max }',
+        risk: 'string',
+        reversibility: 'easy | moderate | hard',
+        falsification: 'string — 证伪信号',
+        validation: 'string — 验证方式',
+      },
+      routes,
+    };
+    const outPath = path.resolve(cwd, values.out);
+    writeFileSync(outPath, `${JSON.stringify(template, null, 2)}\n`, 'utf8');
+    process.stdout.write(`wrote ${routes.length} candidate route(s) to ${outPath}\n`);
+    process.stdout.write('fill in each card (keep 2-3 routes), then run: goalnav plan route --file <file>\n');
+    return EXIT.OK;
+  }
+  let routes;
+  if (values.file) {
+    const data = readJsonFile(path.resolve(cwd, values.file), 'routes file');
+    routes = Array.isArray(data) ? data : data?.routes;
+    if (!Array.isArray(routes)) {
+      throw new CliError('routes file must be an array or { routes: [...] }', EXIT.VALIDATION);
+    }
+  } else if (values.llm) {
+    try {
+      routes = await requestRoutesFromLlm({
+        endpoint: values.llm,
+        model: values.model,
+        apiKey: process.env.GOALNAV_LLM_API_KEY,
+        goal,
+        plan,
+      });
+    } catch (err) {
+      throw new CliError(err.message, EXIT.USAGE);
+    }
+    if (!Array.isArray(routes)) throw new CliError('LLM did not return a routes array', EXIT.VALIDATION);
+  } else {
+    throw new CliError('usage: goalnav plan route (--out <file> | --file <routes.json> | --llm <endpoint>)', EXIT.USAGE);
+  }
+  if (routes.length < 2 || routes.length > 3) {
+    throw new CliError(`expected 2–3 candidate routes (got ${routes.length})`, EXIT.VALIDATION);
+  }
+  const issues = [];
+  const seen = new Set();
+  routes.forEach((route, i) => {
+    const res = validateRouteAgainstPlan(plan, route);
+    if (!res.valid) {
+      for (const issue of res.errors) {
+        issues.push(`${i}.${issue.path || '(root)'} [${issue.code}]: ${issue.message}`);
+      }
+      return;
+    }
+    if (seen.has(res.route.id)) {
+      issues.push(`${i}.id [dup-route-id]: duplicate route id "${res.route.id}"`);
+    }
+    seen.add(res.route.id);
+  });
+  if (issues.length > 0) {
+    for (const line of issues) process.stderr.write(`  ${line}\n`);
+    throw new CliError(`routes invalid (${issues.length} issue(s))`, EXIT.VALIDATION);
+  }
+  let result;
+  try {
+    result = addRoutes({ cwd, root, routes, now });
+  } catch (err) {
+    throw asCliError(err);
+  }
+  process.stdout.write(
+    `registered ${result.routes.length} route(s): ${result.routes.map((r) => `${r.id} (${r.name})`).join(', ')}\n`,
+  );
+  process.stdout.write(`plan v${result.state.plan?.version ?? plan.version} unchanged; choose one with: goalnav route select <routeId>\n`);
+  return EXIT.OK;
+}
+
+// ---------------------------------------------------------------- route -----
+
+function cmdRoute(argv) {
+  const parsed = parse(argv, {
+    file: { type: 'string' },
+    id: { type: 'string' },
+    name: { type: 'string' },
+    nodes: { type: 'string' },
+    card: { type: 'string' },
+    json: { type: 'boolean' },
+    actor: { type: 'string' },
+    now: { type: 'string' },
+    'skip-git': { type: 'boolean' },
+  });
+  const [sub, ...rest] = parsed.positionals;
+  const values = parsed.values;
+  const cwd = process.cwd();
+  const root = resolveRoot(cwd);
+  const now = values.now ?? new Date().toISOString();
+
+  if (sub === 'list') {
+    let result;
+    try {
+      result = listRoutes({ cwd, root });
+    } catch (err) {
+      throw asCliError(err);
+    }
+    if (values.json) {
+      process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+      return EXIT.OK;
+    }
+    if (result.routes.length === 0) {
+      process.stdout.write('no routes defined yet\n');
+      return EXIT.OK;
+    }
+    const selected = result.selected_route?.route ?? null;
+    process.stdout.write(`routes (${result.routes.length})${selected ? `, selected: ${selected}` : ''}\n`);
+    for (const r of result.routes) {
+      process.stdout.write(`  ${r.id === selected ? '*' : ' '} ${r.id} — ${r.name}\n`);
+      process.stdout.write(`      nodes: ${r.node_ids.join(' -> ')}\n`);
+      if (r.card) {
+        const c = r.card;
+        process.stdout.write(
+          `      card: evidence="${c.expected_evidence}" | cost steps ${c.cost.steps.min}-${c.cost.steps.max}, ` +
+            `tokens ${c.cost.tokens.min}-${c.cost.tokens.max}, time ${c.cost.time.min}-${c.cost.time.max}m | ` +
+            `risk="${c.risk}" | reversibility=${c.reversibility} | falsification="${c.falsification}" | validation="${c.validation}"\n`,
+        );
+      } else {
+        process.stdout.write('      card: (none — legacy plan route)\n');
+      }
+    }
+    return EXIT.OK;
+  }
+
+  if (sub === 'add') {
+    let route;
+    if (values.file) {
+      const data = readJsonFile(path.resolve(cwd, values.file), 'route file');
+      route = data && typeof data === 'object' && !Array.isArray(data) && data.route ? data.route : data;
+    } else {
+      if (!values.id || !values.name || !values.nodes) {
+        throw new CliError(
+          'usage: goalnav route add --id <id> --name <name> --nodes n1,n2 --card <json>  (or --file <route.json>)',
+          EXIT.USAGE,
+        );
+      }
+      let card;
+      if (values.card !== undefined) {
+        try {
+          card = JSON.parse(values.card);
+        } catch (err) {
+          throw new CliError(`--card is not valid JSON: ${err.message}`, EXIT.VALIDATION);
+        }
+      }
+      route = {
+        id: values.id,
+        name: values.name,
+        node_ids: values.nodes.split(',').map((s) => s.trim()).filter(Boolean),
+      };
+      if (card !== undefined) route.card = card;
+    }
+    let result;
+    try {
+      result = addRoute({ cwd, root, route, now, actor: values.actor ?? 'agent' });
+    } catch (err) {
+      throw asCliError(err);
+    }
+    process.stdout.write(
+      `added route "${result.route.id}" — ${result.route.name} (${result.route.node_ids.join(' -> ')}), card complete\n`,
+    );
+    process.stdout.write(`select it with: goalnav route select ${result.route.id}\n`);
+    return EXIT.OK;
+  }
+
+  if (sub === 'select') {
+    const routeId = rest[0] ?? values.id;
+    if (!routeId || rest.length > 1) {
+      throw new CliError('usage: goalnav route select <routeId> [--actor human] [--skip-git]', EXIT.USAGE);
+    }
+    let result;
+    try {
+      result = selectRoute({
+        cwd,
+        root,
+        route: routeId,
+        actor: values.actor ?? 'agent',
+        git: values['skip-git'] !== true,
+        now,
+      });
+    } catch (err) {
+      throw asCliError(err);
+    }
+    process.stdout.write(`selected route "${routeId}" (${result.route.name})\n`);
+    if (result.git?.repo) {
+      if (result.git.switched) {
+        process.stdout.write(
+          `git: switched ${result.git.from ?? '(detached)'} -> ${result.git.branch}${result.git.created ? ' (created)' : ''}` +
+            `${result.git.wipCommit ? `, WIP committed ${result.git.wipCommit.slice(0, 12)}` : ''}\n`,
+        );
+      } else {
+        process.stdout.write(`git: already on ${result.git.branch} (no switch)\n`);
+      }
+    } else {
+      process.stdout.write('git: not a repository (branch switch skipped)\n');
+    }
+    return EXIT.OK;
+  }
+
+  throw new CliError('usage: goalnav route <add|list|select> ...', EXIT.USAGE);
 }
 
 function planValidate(rest, values) {
@@ -879,6 +1146,7 @@ function cmdHook(argv) {
 const COMMANDS = {
   init: cmdInit,
   plan: cmdPlan,
+  route: cmdRoute,
   claim: cmdClaim,
   observe: cmdObserve,
   anchor: cmdAnchor,

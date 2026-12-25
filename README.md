@@ -3,8 +3,8 @@
 给长时程 AI agent 的 **GPS 导航仪**：锚定目标的 DAG 计划 + 绑定可校验证据的进度 + 离线单文件 HTML 视图。  
 （Goal-anchored DAG · evidence-bound progress · offline HTML view）
 
-> 当前状态：**v0.1.0**（W4：MCP server + DSH 薄壳 + Claude Code 模板 + 5 次 dogfood + npm 发布）。
-> W3 加了方向判定：`check` 用 rules-v0 给出 advance / detour / drift / uncertain 四态，并附 10 题种子集评测与 B1 基线。
+> 当前状态：**v0.2.0**（W5：多路线与分支后果 — 路线卡片、选路、git 分支切换与 WIP 保留）。
+> W4 加了 MCP server + DSH 薄壳 + Claude Code 模板 + 5 次 dogfood + npm 发布；W3 的方向判定（rules-v0 + 种子集评测）仍在。
 
 ## 安装
 
@@ -73,6 +73,10 @@ pnpm run eval                               # 重建后的种子集评测，过�
 | --- | --- |
 | `init [--file goal.json \| --goal <json>] [--force]` | 写 `.goalnav/goal.json`（已有则拒绝，除非 `--force`） |
 | `plan import <plan.json>` / `plan validate <plan.json> [--goal <id>]` | 校验并导入 DAG 计划（环 / 悬挂边 / 重复 id / 未知标准 → 退出码 2） |
+| `plan route --out <file>` / `--file <routes.json>` / `--llm <endpoint>` | 产出 2–3 条候选路线骨架并填卡片模板；校验并登记宿主 agent 写的路线（`route.add`，不改计划版本）；可选 OpenAI 兼容端点代拟 |
+| `route add --file <route.json>` 或 `--id --name --nodes n1,n2 --card <json>` | 追加一条带完整卡片的候选路线（`route.add`） |
+| `route list [--json]` | 列出全部候选路线、卡片与当前选中路线（未选时默认第一条） |
+| `route select <routeId> [--actor <a>] [--skip-git]` | 选路（`route.select`）；在 git 仓库里自动 `git checkout -b goalnav/<goal>/<route>`，有未提交改动先做 WIP 提交；`.goalnav` 被 git 跟踪时拒绝 |
 | `claim --node <id> --text <text> [--evidence <json> …] [--route <id>] [--actor agent\|human] [--id <id>]` | 追加一条进度声明，证据可多选 |
 | `observe [--node <id>] [--kind <kind>] --summary <text> [--data <json>] [--actor <a>] [--id <id>]` | 追加一条观察（`observation`）；无/未知节点进 off-plan；只让节点 active |
 | `anchor --node <id> --commit <rev> [--note <text>] [--actor <a>] [--id <id>]` | 把节点锚定到一次 git 提交（`anchor`）；未知 commit 退出 2 |
@@ -109,6 +113,14 @@ pnpm run eval                               # 重建后的种子集评测，过�
 rules-v0 precision 100%（10/10）、recall 100%（10/10）、误停 0%（0/33）、uncertain 2.33%（1/43）；
 B1（字符三元组余弦，阈值 0.2）precision 20%、recall 60%、误停 72.73%（24/33）。样本小且非独立标注，不外推。
 
+### 多路线与路线卡片（W5）
+
+1. `goalnav plan route --out routes.json`：为当前计划枚举 2–3 条 start→goal 候选骨架（`card: null`）并写卡片字段模板。
+2. 由宿主 agent 填写每条的 `card`：`expected_evidence`、`cost.{steps,tokens,time}.{min,max}`、`risk`、`reversibility`（easy/moderate/hard）、`falsification`、`validation`。
+3. `goalnav plan route --file routes.json`：要求 2–3 条、卡片完整、节点存在且首尾可达 start/goal，校验通过后逐条写 `route.add` 事件（计划版本不变；旧计划里的无卡片路线按 legacy 兼容）。
+4. `goalnav route select <id>`：写 `route.select` 并（在 git 仓库中）切到 `goalnav/<goalId>/<routeId>` 分支；工作区不干净先做 WIP 提交保留全部改动；`.goalnav` 必须未被 git 跟踪（否则拒绝并提示 `git rm -r --cached .goalnav`）。
+5. 路线选择是事件流的一部分：`state.selected_route` 派生、视图高亮当前路线、`check` 的 R3 按选中（或默认第一条）路线判偏离。
+
 ### 证据种类
 
 | kind | 字段 | 校验方式 | 状态 |
@@ -130,6 +142,7 @@ B1（字符三元组余弦，阈值 0.2）precision 20%、recall 60%、误停 72
 - 顶部摘要：goal.statement、计划版本、`done/total`、标准覆盖 `covered/required`、生成时间。
 - 点击（或 Tab 聚焦 + 回车）节点 → 右侧栏显示标题、成功标准、claims（状态/文本/时间/证据状态与路径/commit），`#<nodeId>` 可作为链接直达。
 - 侧栏同时列出该节点的观察（`observation`）与锚定（`anchor`）记录；计划已获人类批准时页头显示「已批准」。
+- 侧栏列出候选路线与卡片：默认显示成本、可逆性、证伪三项，`<details>` 展开预期证据 / 风险 / 验证；选中路线在图中加粗描边，节点面板显示「所在路线」。
 - 计划外声明、校验告警以告警条列出；`offplan_counts` 在摘要与告警条中单独计数。
 - 实时模式：`open` 产物是纯离线快照；`serve` 每次请求现场派生并注入 `/version` 轮询，文件不变时安静。
 
@@ -143,13 +156,13 @@ B1（字符三元组余弦，阈值 0.2）precision 20%、recall 60%、误停 72
 
 - [项目总体规划](项目总体规划.md)
 - [架构设计](架构设计.md)（含 ADR 索引在 [docs/ADR-001-stack.md](docs/ADR-001-stack.md)、[ADR-002-dag-events.md](docs/ADR-002-dag-events.md)、[ADR-003-evidence-bound.md](docs/ADR-003-evidence-bound.md)、[ADR-004-reuse.md](docs/ADR-004-reuse.md)）
-- [周计划](周计划.md) · [第一周任务](第一周任务.md) · [第二周任务](第二周任务.md) · [第三周任务](第三周任务.md) · [第四周任务](第四周任务.md) · [开发日志](docs/log.md) · [评测报告](evals/report.md)
+- [周计划](周计划.md) · [第一周任务](第一周任务.md) · [第二周任务](第二周任务.md) · [第三周任务](第三周任务.md) · [第四周任务](第四周任务.md) · [第五周任务](第五周任务.md) · [开发日志](docs/log.md) · [评测报告](evals/report.md)
 - [Dogfood 记录](docs/dogfood.md) · [对比 Overture](docs/comparison-overture.md) · [MCP/Claude 适配说明](src/adapters/claude-code/README.md) · [DSH 薄壳](src/adapters/dsh/README.md)
 
 ## 开发
 
 ```bash
-node --test              # 单元 + 端到端（114 个用例）
+node --test              # 单元 + 端到端（125 个用例）
 node scripts/smoke.mjs   # 端到端冒烟：init → plan import → claim → verify → open
 node scripts/make-w2-fixture.mjs   # 重建 examples/w2-fixture（确定性）
 node evals/build-seed.mjs          # 重建 evals/tasks/T01..T10（确定性）
@@ -157,7 +170,7 @@ node evals/run.mjs --check         # 种子集评测，硬门禁失败则退出 
 node scripts/dogfood-w4.mjs        # 5 次 MCP dogfood 运行（写 docs/dogfood-results.json）
 ```
 
-demo 数据在 `examples/demo-cli-json/`（7 节点 DAG，`--json` 输出任务）。
+demo 数据在 `examples/demo-cli-json/`（7 节点 DAG，`--json` 输出任务；含 3 条带完整卡片的候选路线：`main` / `fast` / `docs-first`）。
 W2 重放 fixture 在 `examples/w2-fixture/`（8 节点，执行到第 4 个节点，`manifest.json` 指向 `at`）。
 
 ## 许可

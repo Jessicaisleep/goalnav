@@ -176,3 +176,41 @@
 - 可复用的点：session.js 统一操作层让 CLI / MCP / DSH 三处零重复；dogfood 脚本可重复跑（任务 1 force init）；test 证据带 exit 即被记录，`verify --rerun` 才重跑。
 - 遗留风险：DSH 插件未在真实 DSH 界面安装验证（仅单测驱动假 ctx）；npm 包名 goalnav 首次发布；DSH 面板 5s 轮询在无数据时仍请求。
 - W5 第一件事：按周计划做多路线与分支后果（route 生成、分支卡片、选路、git 分支、切换保留工作）。
+
+## 2026-12-25 · W5 D1 路线卡片 schema 与事件
+
+- 做了什么：`src/schema/route.js`（`CostRangeSchema` 带 `cost-range` 校验、`RouteCardSchema` 六字段 strict、`RouteSchema` 兼容旧计划、`RouteWithCardSchema` 新路线必带卡片）；`src/schema/event.js` 新增 `route.add` / `route.select`；`src/schema/plan.js` 路线复用 `RouteSchema`。
+- 怎么验证：`tests/routes.test.js` schema 用例通过（成本区间倒置、缺字段、reversibility 枚举）。
+- 阻塞：无。
+
+## 2026-12-25 · W5 D2 路线校验、生成与状态派生
+
+- 做了什么：`src/core/routes.js`（`validateRouteAgainstPlan`、`generateRouteSkeletons`、`routeBranchName`）；`src/core/state.js` 新增 `deriveRoutes` 与 computeState 4b 段合并路线，未选路线默认第一条；`direction.js` R3 用选中路线（无则计划第一条）。
+- 怎么验证：重生成 `examples/w2-fixture` 后重放 fixture 一致；既有 114 用例通过。
+- 阻塞：无。
+
+## 2026-12-25 · W5 D3 `plan route` 与 `route` CLI
+
+- 做了什么：CLI 新增 `plan route --out/--file/--llm`（模板写入、2–3 条校验、逐条报错、登记 `route.add` 不改计划版本）；新增 `route add/list/select` 与 `--json`；session 层新增 `addRoute(s)`、`listRoutes`、`selectRoute`。
+- 怎么验证：`tests/routes.test.js` 的 CLI 用例通过（模板→拒收空卡片→登记 2 条；数量不足/重复 id 退出 2；`route add`；`route select` 记录事件）。
+- 阻塞：无。
+
+## 2026-12-25 · W5 D4 git 分支切换与不丢工作
+
+- 做了什么：`switchRouteBranch`：拒绝被 git 跟踪的 `.goalnav`；补 `.goalnav/` 到 `info/exclude`；脏工作区先 `git add -A` + WIP 提交；`checkout -b goalnav/<goal>/<route>`；切后要求工作区干净；`branch` 写入 `route.select`。
+- 怎么验证：`tests/routes.test.js` git 两用例通过：切到 `goalnav/g-demo/fast`、WIP 提交、工作文件保留且 `git status --porcelain` 为空、`.goalnav` 未被跟踪；`.goalnav` 被跟踪时拒绝且分支不变。
+- 阻塞：无。
+
+## 2026-12-25 · W5 D5 视图、demo 与 v0.2.0
+
+- 做了什么：`render.js` 增加路线卡片侧栏（成本 / 可逆性 / 证伪默认可见，`<details>` 展开）、选中路线 `.on-route` 高亮、节点面板「所在路线」、页头路线 pill；demo 计划新增 `main` / `fast` / `docs-first` 三条带卡片路线；README / `第五周任务.md` / 本日志 / 周计划更新；版本 0.2.0。
+- 怎么验证：全量 `node --test` 125 pass / 0 fail；`smoke` 11/11；`evals/run.mjs --check` PASS；`tests/routes.test.js` 12 用例通过（含 3 路线切换与不丢工作）。
+- 阻塞：无。
+
+## W5 复盘（5 行）
+
+- 砍了什么：`plan route` 只产出候选骨架；卡片内容由宿主 agent / 人填写（`--llm` 仅可选 OpenAI 兼容端点，无内置模型）；路线间差异没有自动度量，只靠卡片文字。
+- 意外发现：demo 计划一旦带卡片，`tests/fixtures/valid-plan.json` 需同步（schema 测试要求字节一致）；`status --json` 输出的是完整派生状态（含 `routes` / `selected_route`），紧凑摘要走 session `summarizeState`；Windows 默认 git 分支名可能是 `main`，测试不能写死 `master`。
+- 可复用的点：路线完全走事件流（`route.add` / `route.select`），派生层与视图零特判；`deriveRoutes` 负责路线合并，默认第一条；git 切换先 WIP 提交再切，切后断言干净。
+- 遗留风险：多条路线共享同一工作区时，route A 的未完成改动会随 WIP 提交带入 route B 的工作树（按分支隔离，但合并需人工）；`.goalnav` 被 git 跟踪的项目必须先 `git rm -r --cached .goalnav` 才能用选路。
+- W6 第一件事：按周计划做可达性、归因、重规划与校准（不可达用例、路线级/agent 级归因、`replan`、预测记录 + Brier、v0.3.0）。

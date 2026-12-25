@@ -32,6 +32,33 @@ function countTypes(items, types) {
 }
 
 /**
+ * Routes = plan.routes merged with `route.add` events (same id ignored),
+ * plus the last valid `route.select` event as the selected route.
+ * Invalid events are skipped (callers that need warnings use computeState).
+ */
+export function deriveRoutes(plan, events = []) {
+  const routeMap = new Map((plan?.routes ?? []).map((r) => [r.id, { ...r }]));
+  let selected = null;
+  for (const raw of events) {
+    const res = EventSchema.safeParse(raw);
+    if (!res.success) continue;
+    const ev = res.data;
+    if (ev.type === 'route.add') {
+      if (!routeMap.has(ev.route.id)) routeMap.set(ev.route.id, ev.route);
+    } else if (ev.type === 'route.select') {
+      if (routeMap.has(ev.route)) {
+        selected = { route: ev.route, branch: ev.branch ?? null, ts: ev.ts ?? null, actor: ev.actor };
+      }
+    }
+  }
+  if (!selected && routeMap.size > 0) {
+    const first = routeMap.values().next().value;
+    selected = { route: first.id, branch: null, ts: null, actor: null, default: true };
+  }
+  return { routes: [...routeMap.values()], selected };
+}
+
+/**
  * Recompute the whole state from goal + plan + append-only events.
  * Never trusts anything stored in state.json: state is a pure projection.
  *
@@ -210,6 +237,38 @@ export function computeState({
     }
   }
 
+  // 4b) Routes: plan routes + route.add events; last valid route.select wins.
+  const routeMap = new Map((plan?.routes ?? []).map((r) => [r.id, { ...r }]));
+  let selectedRoute = null;
+  for (const ev of parsedEvents) {
+    if (ev.type === 'route.add') {
+      if (routeMap.has(ev.route.id)) {
+        warnings.push({
+          code: 'duplicate-route-id',
+          path: `events.${ev._index}`,
+          message: `route id "${ev.route.id}" is already defined; ignored`,
+        });
+      } else {
+        routeMap.set(ev.route.id, ev.route);
+      }
+    } else if (ev.type === 'route.select') {
+      if (routeMap.has(ev.route)) {
+        selectedRoute = { route: ev.route, branch: ev.branch ?? null, ts: ev.ts ?? null, actor: ev.actor };
+      } else {
+        warnings.push({
+          code: 'unknown-route',
+          path: `events.${ev._index}`,
+          message: `route.select references unknown route "${ev.route}"`,
+        });
+      }
+    }
+  }
+  if (!selectedRoute && routeMap.size > 0) {
+    const first = routeMap.values().next().value;
+    selectedRoute = { route: first.id, branch: null, ts: null, actor: null, default: true };
+  }
+  const routes = [...routeMap.values()];
+
   // 5) Plan approvals: a human sign-off is valid only when it matches the
   //    sha256 recorded by the plan.import of the same version.
   const importShas = new Map();
@@ -299,8 +358,10 @@ export function computeState({
       budget: goal.budget ?? null,
     },
     plan: plan
-      ? { version: plan.version, goal_id: plan.goal_id, nodes: planNodes, edges: plan.edges, routes: plan.routes }
+      ? { version: plan.version, goal_id: plan.goal_id, nodes: planNodes, edges: plan.edges, routes }
       : null,
+    routes,
+    selected_route: selectedRoute,
     nodes,
     claims,
     observations,

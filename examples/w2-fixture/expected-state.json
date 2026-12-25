@@ -138,6 +138,8 @@
     ],
     "routes": []
   },
+  "routes": [],
+  "selected_route": null,
   "nodes": {
     "start": "done",
     "n1": "done",

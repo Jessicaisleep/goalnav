@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { RouteWithCardSchema } from './route.js';
 
 function addIssue(ctx, path, code, message) {
   ctx.addIssue({ code: z.ZodIssueCode.custom, path, params: { code }, message });
@@ -134,6 +135,29 @@ export const GoalUpdateEventSchema = z
   })
   .strict();
 
+/** Add an alternative route (with a complete card) without bumping the plan version. */
+export const RouteAddEventSchema = z
+  .object({
+    type: z.literal('route.add'),
+    ts: z.string().optional(),
+    id: EventIdSchema,
+    route: RouteWithCardSchema,
+    actor: z.enum(ACTORS).default('agent'),
+  })
+  .strict();
+
+/** Choose the active route (and, via CLI, switch to its git branch). */
+export const RouteSelectEventSchema = z
+  .object({
+    type: z.literal('route.select'),
+    ts: z.string().optional(),
+    id: EventIdSchema,
+    route: z.string().min(1),
+    branch: z.string().min(1).optional(),
+    actor: z.enum(ACTORS).default('agent'),
+  })
+  .strict();
+
 export const EventSchema = z
   .discriminatedUnion('type', [
     ClaimEventSchema,
@@ -142,6 +166,8 @@ export const EventSchema = z
     PlanImportEventSchema,
     PlanApproveEventSchema,
     GoalUpdateEventSchema,
+    RouteAddEventSchema,
+    RouteSelectEventSchema,
   ])
   .superRefine((ev, ctx) => {
     if (ev.type === 'observation' && ev.summary === undefined && ev.text === undefined) {

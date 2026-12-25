@@ -254,7 +254,8 @@ export function adjudicate({
   // ---- R3: off-plan / route deviation / replan -----------------------------
   const findDeviations = () => {
     const deviations = [];
-    const primaryRoute = planAt(atIndex)?.routes?.[0]?.id;
+    // Selected route wins; otherwise the first route of the plan at `at`.
+    const primaryRoute = stateAfter.selected_route?.route ?? stateAfter.plan?.routes?.[0]?.id;
     for (let j = windowStart; j <= atIndex; j++) {
       const ev = events[j];
       if (!ev) continue;

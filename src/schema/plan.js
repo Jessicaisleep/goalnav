@@ -27,13 +27,9 @@ export const PlanEdgeSchema = z
   })
   .strict();
 
-export const PlanRouteSchema = z
-  .object({
-    id: z.string().min(1),
-    name: z.string().min(1),
-    node_ids: z.array(z.string().min(1)).min(1),
-  })
-  .strict();
+import { RouteSchema } from './route.js';
+
+export const PlanRouteSchema = RouteSchema;
 
 function buildAdjacency(plan, nodeIds) {
   const adjacency = new Map();

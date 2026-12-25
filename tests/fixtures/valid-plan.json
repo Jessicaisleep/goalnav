@@ -56,8 +56,54 @@
   "routes": [
     {
       "id": "main",
-      "name": "主路线",
-      "node_ids": ["n1", "n2", "n3", "n4", "n5"]
+      "name": "主路线（顺序全流程）",
+      "node_ids": ["n1", "n2", "n3", "n4", "n5"],
+      "card": {
+        "expected_evidence": "新增 --json 分支的实现与测试用例，现有测试全部通过",
+        "cost": {
+          "steps": { "min": 5, "max": 6 },
+          "tokens": { "min": 3000, "max": 6000 },
+          "time": { "min": 15, "max": 40 }
+        },
+        "risk": "README 文案与 --help 不一致（低）",
+        "reversibility": "easy",
+        "falsification": "现有文本输出的快照测试出现差异",
+        "validation": "运行 node --test，并手工对比 --json 与文本输出"
+      }
+    },
+    {
+      "id": "fast",
+      "name": "快速通道（跳过文档）",
+      "node_ids": ["n1", "n2", "n3", "n4"],
+      "card": {
+        "expected_evidence": "实现改动 + 通过的测试输出",
+        "cost": {
+          "steps": { "min": 4, "max": 5 },
+          "tokens": { "min": 2000, "max": 4000 },
+          "time": { "min": 10, "max": 25 }
+        },
+        "risk": "文档与 --help 未同步（中）",
+        "reversibility": "easy",
+        "falsification": "测试失败或 JSON 解析报错",
+        "validation": "运行 node --test 并用 jq 校验 --json 输出"
+      }
+    },
+    {
+      "id": "docs-first",
+      "name": "文档先行路线",
+      "node_ids": ["n1", "n2", "n3", "n5", "n4"],
+      "card": {
+        "expected_evidence": "更新后的 README / --help 文案与最终测试输出",
+        "cost": {
+          "steps": { "min": 5, "max": 7 },
+          "tokens": { "min": 3500, "max": 7000 },
+          "time": { "min": 20, "max": 45 }
+        },
+        "risk": "文档早于实现，可能反复返工（中）",
+        "reversibility": "moderate",
+        "falsification": "文档描述的行为与实现输出不一致",
+        "validation": "按 README 逐条执行命令核对输出"
+      }
     }
   ]
 }
