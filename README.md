@@ -233,6 +233,7 @@ W8 终版产物：`docs/demo-30s/`（demo 的项目文件 `goal.json` / `plan.v1
 | MCP 工具看不到数据 | 确认调用参数 `root` 或 `GOALNAV_ROOT` 指向项目根；server 默认 cwd |
 | `node --test` 变慢或报 eval 样例失败 | eval 的 `files/` 下不要放 `*.test.js`（Node 测试发现规则会捡走）；本项目评测样例统一用非测试文件名 |
 | 指标与旧文档不一致 | 以 `evals/final-report.md` / `evals/final-results.json` 为准；W3 报告 `evals/report.md` 是 10 题历史记录 |
+| `pnpm install` 报 `[EPERM] EPERM ... symlink ... \.pnpm-store\v11\projects\...` | 本机默认 store 在 `Program Files` 下权限受限/被杀软拦截；改用临时 store 并复制：`pnpm install --store-dir "$env:TEMP\pnpm-store-goalnav" --package-import-method copy`（偶发需重试一次）；已实测成功后测试/评测全通过 |
 
 ## 许可
 

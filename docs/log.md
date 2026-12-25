@@ -311,8 +311,8 @@
 
 ## 2026-12-25 · W8 D4 发布、干净复现与决策
 
-- 做了什么：npm publish `goalnav@0.3.0`；tag v0.3.0；干净目录按 README 复现（clone 本地仓库 → pnpm install → node --test → smoke → eval → final-report → demo-30s）；`docs/final-verification.md`；`第八周任务.md`；go/no-go 写入文档（NO-GO，pilot 0/3 未达成）；git commit。
-- 怎么验证：全量 `node --test` 149 pass / 0 fail（见 final-verification 的实际读数）；`scripts/smoke.mjs` 11/11；`evals/run.mjs --check` PASS；`evals/final-report.mjs` PASS；npm 版本 → 0.3.0。
+- 做了什么：npm publish `goalnav@0.3.0`（38 文件，unpacked 299.8 kB，shasum b5a2761c4cdf1192d26583d015c69567b0989df5）；tag v0.3.0 → `d746646`；干净目录按 README 复现（clone 本地仓库 `C:\Users\26035\AppData\Local\Temp\goalnav-clean-25f918c9` → pnpm install → node --test → smoke → eval → final-report → demo-30s）；`docs/final-verification.md`；`第八周任务.md`；go/no-go 写入文档（NO-GO，pilot 0/3 未达成）；git commit。
+- 怎么验证：干净 clone 中 `node --test` 149 pass / 0 fail；`scripts/smoke.mjs` 11/11；`evals/build-seed.mjs` 15 题 59 点、`evals/run.mjs --check` PASS（rules-v0 P/R 1、误停 0、uncertain 5/59）；`evals/final-report.mjs` 指标门禁 PASS（Brier 0.0783，6 对）；`demo-30s` 2.9s；`npm view goalnav@0.3.0 version` → `0.3.0`；`npx -y goalnav@0.3.0 --help` 输出 `goalnav 0.3.0`。本机 `pnpm install` 默认 store 报 `[EPERM] symlink ...\.pnpm-store\v11\projects\...`，改用 `--store-dir %TEMP%\pnpm-store-goalnav --package-import-method copy` 后成功（Done in 11.6s；偶发需重试），已写入 README 故障排查与最终验证文档。
 - 阻塞：无（GitHub Release 记录为未做，不影响 npm/技术门禁）。
 
 ## W8 复盘（5 行）
