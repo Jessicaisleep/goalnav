@@ -190,16 +190,18 @@ export function deriveTeam(state) {
   const planNodes = new Set((state.plan?.nodes ?? []).map((n) => n.id));
   const statusOf = (id) => state.nodes?.[id] ?? 'pending';
   const byActor = new Map();
-  const touch = (rawActor, rawMember, node, status, ts, kind) => {
+  const touch = (rawActor, rawMember, rawSession, node, status, ts, kind) => {
     if (!node || !planNodes.has(node)) return;
     const actor = String(rawActor || 'agent');
     const member = rawMember ? String(rawMember) : null;
-    const key = member ?? actor;
+    const session = rawSession ? String(rawSession) : null;
+    const key = session ?? member ?? actor;
     const prev =
       byActor.get(key) ??
       {
         actor,
         member,
+        session,
         label: member ?? actor,
         node: null,
         status: null,
@@ -212,18 +214,28 @@ export function deriveTeam(state) {
     prev.status = status;
     if (ts !== undefined && ts !== null) prev.ts = ts;
     prev.kind = kind;
+    if (session !== null) prev.session = session;
     if (kind === 'claim') prev.claim_count += 1;
     else if (kind === 'acceptance') prev.acceptance_count += 1;
     byActor.set(key, prev);
   };
   const items = [];
   for (const claim of state.claims ?? []) {
-    items.push({ actor: claim.actor, member: claim.member, node: claim.node, status: claim.status, ts: claim.ts, kind: 'claim' });
+    items.push({
+      actor: claim.actor,
+      member: claim.member,
+      session: claim.member_session,
+      node: claim.node,
+      status: claim.status,
+      ts: claim.ts,
+      kind: 'claim',
+    });
   }
   for (const check of state.acceptance?.checks ?? []) {
     items.push({
       actor: check.actor,
       member: check.member,
+      session: check.member_session,
       node: check.node,
       status: check.passed ? 'passed' : 'failed',
       ts: check.ts,
@@ -235,6 +247,7 @@ export function deriveTeam(state) {
       items.push({
         actor: observation.actor,
         member: observation.member,
+        session: observation.member_session,
         node: observation.node,
         status: 'note',
         ts: observation.ts,
@@ -243,7 +256,7 @@ export function deriveTeam(state) {
     }
   }
   items.sort((a, b) => String(a.ts ?? '').localeCompare(String(b.ts ?? '')));
-  for (const item of items) touch(item.actor, item.member, item.node, item.status, item.ts, item.kind);
+  for (const item of items) touch(item.actor, item.member, item.session, item.node, item.status, item.ts, item.kind);
   return [...byActor.values()].map((entry) => ({ ...entry, node_status: statusOf(entry.node) }));
 }
 
@@ -274,7 +287,7 @@ export function summarizeState(state) {
         }
       : null,
     plan_approved: Boolean(state.plan_approved),
-    routes: (state.plan?.routes ?? []).map((r) => ({
+    routes: (state.routes ?? state.plan?.routes ?? []).map((r) => ({
       id: r.id,
       name: r.name,
       node_ids: r.node_ids,
@@ -307,8 +320,15 @@ export function summarizeState(state) {
 }
 
 /**
- * Candidate next nodes: not done, not failed, all predecessors done.
- * Active nodes first, then plan order.
+ * Candidate next nodes.
+ *
+ * When a route is selected the agent follows that route's node list in order,
+ * starting at `selected_route.entry_node` (set when a human links into the
+ * route from another one) or the route's first node. Predecessors skipped by
+ * that entry (earlier nodes of the same route) do not block the handoff;
+ * every other predecessor must be done. Without a selected route (or when the
+ * graph has no routes) this falls back to the graph frontier: active nodes
+ * first, then plan order.
  */
 export function computeNext(state, limit = 3) {
   const plan = state?.plan;
@@ -318,9 +338,66 @@ export function computeNext(state, limit = 3) {
   for (const edge of plan.edges ?? []) {
     if (preds.has(edge.to)) preds.get(edge.to).push(edge.from);
   }
+  const statusOf = (id) => status[id] ?? 'pending';
+  const nodeById = new Map(plan.nodes.map((n) => [n.id, n]));
+
+  const routeList = Array.isArray(state.routes) ? state.routes : plan.routes ?? [];
+  const selected = state.selected_route ?? null;
+  const activeRoute = selected ? routeList.find((r) => r && r.id === selected.route) : null;
+  if (activeRoute && Array.isArray(activeRoute.node_ids) && activeRoute.node_ids.length > 0) {
+    const ids = activeRoute.node_ids.filter((id) => nodeById.has(id));
+    let entryIdx = 0;
+    if (selected?.entry_node) {
+      const idx = ids.indexOf(selected.entry_node);
+      if (idx >= 0) entryIdx = idx;
+    }
+    const pos = new Map(ids.map((id, i) => [id, i]));
+    // Preds before the entry point were walked on the previous route: they count
+    // as satisfied so that a handoff edge can skip the head of the new route.
+    const satisfied = (p) => statusOf(p) === 'done' || (pos.has(p) && pos.get(p) < entryIdx);
+    const toItem = (n, extra) => ({
+      id: n.id,
+      title: n.title,
+      kind: n.kind,
+      status: statusOf(n.id),
+      criteria: n.criteria ?? [],
+      ...extra,
+    });
+    let target = null;
+    for (let i = entryIdx; i < ids.length; i += 1) {
+      const n = nodeById.get(ids[i]);
+      const st = statusOf(n.id);
+      if (n.kind === 'start' || st === 'done' || st === 'failed') continue;
+      target = n;
+      break;
+    }
+    if (!target) return [];
+    // The target can be blocked by a predecessor that is not on this route (the
+    // node the human linked *from*, on the previous route). Do not deadlock:
+    // surface the actionable blockers first, then the target once they are done.
+    const seen = new Set();
+    const blockers = [];
+    const collectBlockers = (nodeId) => {
+      for (const p of preds.get(nodeId) ?? []) {
+        if (satisfied(p) || seen.has(p)) continue;
+        const pn = nodeById.get(p);
+        if (!pn) continue;
+        seen.add(p);
+        const pPreds = preds.get(p) ?? [];
+        if (pPreds.every((pp) => satisfied(pp))) blockers.push(pn);
+        else collectBlockers(p);
+      }
+    };
+    collectBlockers(target.id);
+    if (blockers.length > 0) {
+      return blockers.slice(0, limit).map((n) => toItem(n, pos.has(n.id) ? { route: activeRoute.id } : {}));
+    }
+    return [toItem(target, { route: activeRoute.id })];
+  }
+
   const candidates = [];
   for (const n of plan.nodes) {
-    const st = status[n.id] ?? 'pending';
+    const st = statusOf(n.id);
     if (n.kind === 'start' || st === 'done' || st === 'failed') continue;
     const ps = preds.get(n.id) ?? [];
     if (!ps.every((p) => status[p] === 'done')) continue;
@@ -440,6 +517,7 @@ export function appendClaim({
   route,
   actor = 'agent',
   member,
+  member_session,
   id,
   now = new Date().toISOString(),
 } = {}) {
@@ -470,6 +548,7 @@ export function appendClaim({
   const snapped = snapshotEvidence(evidence, workdir);
   const draft = { type: 'claim', ts: now, node, text, evidence: snapped, actor };
   if (member !== undefined && member !== '') draft.member = String(member);
+  if (member_session !== undefined && member_session !== '') draft.member_session = String(member_session);
   if (route !== undefined) draft.route = route;
   if (id !== undefined) draft.id = id;
   const parsed = ClaimEventSchema.safeParse(draft);
@@ -584,6 +663,7 @@ export function appendAcceptance({
   note,
   actor = 'agent',
   member,
+  member_session,
   id,
   now = new Date().toISOString(),
 } = {}) {
@@ -626,6 +706,7 @@ export function appendAcceptance({
   const snapped = Array.isArray(evidence) && evidence.length > 0 ? snapshotEvidence(evidence, workdir) : [];
   const draft = { type: 'acceptance', ts: now, node, passed, evidence: snapped, actor };
   if (member !== undefined && member !== '') draft.member = String(member);
+  if (member_session !== undefined && member_session !== '') draft.member_session = String(member_session);
   if (criterion !== undefined) draft.criterion = criterion;
   if (cmd !== undefined && cmd !== '') draft.cmd = String(cmd);
   if (note !== undefined && note !== '') draft.note = String(note);
@@ -644,6 +725,7 @@ export function appendAcceptance({
       ts: now,
       actor,
       member: draft.member ?? null,
+      member_session: draft.member_session ?? null,
     },
     nodeStatus: state.nodes[node] ?? null,
     acceptance: state.acceptance?.nodes?.[node] ?? null,
@@ -662,6 +744,7 @@ export function appendObservation({
   data,
   actor = 'agent',
   member,
+  member_session,
   id,
   now = new Date().toISOString(),
 } = {}) {
@@ -675,6 +758,7 @@ export function appendObservation({
   const known = Boolean(plan && node !== undefined && plan.nodes.some((n) => n.id === node));
   const draft = { type: 'observation', ts: now, kind, summary, actor };
   if (member !== undefined && member !== '') draft.member = String(member);
+  if (member_session !== undefined && member_session !== '') draft.member_session = String(member_session);
   if (node !== undefined) draft.node = node;
   if (data !== undefined) draft.data = data;
   if (id !== undefined) draft.id = id;
@@ -762,6 +846,8 @@ export function selectRoute({
   route: routeId,
   actor = 'agent',
   git = true,
+  entry_node,
+  auto = false,
   now = new Date().toISOString(),
 } = {}) {
   const root = projectRoot({ cwd, root: rootArg });
@@ -777,6 +863,21 @@ export function selectRoute({
       'VALIDATION',
     );
   }
+  if (entry_node !== undefined) {
+    const planNode = plan.nodes.find((n) => n.id === entry_node);
+    if (!planNode) {
+      throw new SessionError(
+        `unknown entry node "${String(entry_node)}" in plan v${plan.version} (known: ${plan.nodes.map((n) => n.id).join(', ')})`,
+        'VALIDATION',
+      );
+    }
+    if (!found.node_ids.includes(entry_node)) {
+      throw new SessionError(
+        `entry node "${entry_node}" is not on route "${routeId}" (route nodes: ${found.node_ids.join(', ')})`,
+        'VALIDATION',
+      );
+    }
+  }
   let gitResult = { repo: false, branch: null, from: null, created: false, switched: false, wipCommit: null };
   if (git) {
     try {
@@ -787,6 +888,8 @@ export function selectRoute({
   }
   const draft = { type: 'route.select', ts: now, route: routeId, actor };
   if (gitResult.branch) draft.branch = gitResult.branch;
+  if (entry_node !== undefined) draft.entry_node = entry_node;
+  if (auto === true) draft.auto = true;
   const parsed = RouteSelectEventSchema.safeParse(draft);
   if (!parsed.success) throw validationError('route.select', parsed.error);
   appendEvent(root, parsed.data);
@@ -882,6 +985,11 @@ export function buildGraph({ cwd = process.cwd(), root: rootArg, now = new Date(
  * Replan (W6): store the next plan version and append a `replan` event. Older
  * plan.vN.json files stay on disk; the diff against the previous version is
  * returned so callers (CLI / view) can show what changed.
+ *
+ * A human edit that links a reached node on the active route to a node of a
+ * different route is a handoff: the agent must switch to that route and resume
+ * at the linked node. Detection is pure (`detectRouteHandoff`) and applied as
+ * an automatic `route.select` with `entry_node` + `auto: true`.
  */
 export function replanProject({
   cwd = process.cwd(),
@@ -895,6 +1003,7 @@ export function replanProject({
   const workdir = path.dirname(root);
   const goal = requireGoal(root);
   const prev = readLatestPlan(root);
+  const eventsBefore = readEvents(root);
   if (!prev) {
     throw new SessionError('no plan imported yet: import a plan first (replan needs a previous version)', 'USAGE');
   }
@@ -928,7 +1037,28 @@ export function replanProject({
   if (reason !== undefined && reason !== '') draft.reason = String(reason);
   const parsed = ReplanEventSchema.safeParse(draft);
   if (!parsed.success) throw validationError('replan', parsed.error);
+  const prevState = computeState({ goal, plan: prev, events: eventsBefore, cwd: workdir, now });
+  const prevSelected = deriveRoutes(prev, eventsBefore).selected;
+  const nextRoutes = deriveRoutes(stored, eventsBefore).routes;
+  const handoff = detectRouteHandoff({
+    prevPlan: prev,
+    nextPlan: stored,
+    routes: nextRoutes,
+    selected: prevSelected,
+    prevState,
+  });
   appendEvent(root, parsed.data);
+  if (handoff) {
+    const sw = RouteSelectEventSchema.safeParse({
+      type: 'route.select',
+      ts: now,
+      route: handoff.route,
+      entry_node: handoff.entry_node,
+      auto: true,
+      actor: 'human',
+    });
+    if (sw.success) appendEvent(root, sw.data);
+  }
   const state = deriveAndPersist(root, { now, cwd: workdir });
   return {
     plan: {
@@ -941,8 +1071,40 @@ export function replanProject({
     previous_version: prev.version,
     diff,
     warnings: result.warnings,
+    route_switch: handoff
+      ? { from: handoff.from_route, to: handoff.route, entry_node: handoff.entry_node, edge: handoff.edge }
+      : null,
     state: summarizeState(state),
   };
+}
+
+/**
+ * Pure handoff detector for a human plan edit. A new edge that leaves a
+ * reached (done/active) node on the currently selected route and lands on a
+ * node belonging to a different route means "switch to that route and start
+ * at the linked node". Returns null when nothing matches.
+ */
+export function detectRouteHandoff({ prevPlan, nextPlan, routes, selected, prevState }) {
+  if (!selected || !Array.isArray(routes) || routes.length === 0) return null;
+  const active = routes.find((r) => r && r.id === selected.route);
+  if (!active || !Array.isArray(active.node_ids) || active.node_ids.length === 0) return null;
+  const oldEdges = new Set((prevPlan?.edges ?? []).map((e) => `${e.from}->${e.to}`));
+  const activeSet = new Set(active.node_ids);
+  const statuses = prevState?.nodes ?? {};
+  for (const edge of nextPlan?.edges ?? []) {
+    if (!edge || !edge.from || !edge.to) continue;
+    if (oldEdges.has(`${edge.from}->${edge.to}`)) continue;
+    if (!activeSet.has(edge.from)) continue;
+    if (activeSet.has(edge.to)) continue;
+    const st = statuses[edge.from] ?? 'pending';
+    if (st !== 'done' && st !== 'active') continue;
+    const target = routes.find(
+      (r) => r.id !== active.id && Array.isArray(r.node_ids) && r.node_ids.includes(edge.to),
+    );
+    if (!target) continue;
+    return { from_route: active.id, route: target.id, entry_node: edge.to, edge: { from: edge.from, to: edge.to } };
+  }
+  return null;
 }
 
 /** Diff between two stored plan versions (default: previous version vs latest). */

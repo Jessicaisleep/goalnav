@@ -30,6 +30,7 @@ import {
   initProject,
   locateGoalnavProject,
   replanProject,
+  selectRoute,
   submitPlan,
   appendClaim,
   appendObservation,
@@ -93,6 +94,15 @@ function rootOf(args, exec) {
     process.env.GOALNAV_ROOT ||
     process.cwd();
   return locateGoalnavProject(String(candidate));
+}
+
+/**
+ * 宿主会话 id：DSH 的 Agent 暴露只读 id（根会话与子会话共用同一个 SessionId 空间）。
+ * 团队视图靠它把每条 claim/accept/observe 对应到具体的子智能体与鱼的名字框。
+ */
+function sessionOf(exec) {
+  const id = exec?.agent?.id ?? exec?.sessionId;
+  return typeof id === 'string' && id.trim() !== '' ? id.trim() : undefined;
 }
 
 const ROOT_PROP = {
@@ -163,6 +173,42 @@ function buildToolDefinitions() {
       }),
     },
     {
+      name: 'goalnav_select_route',
+      description:
+        'Switch the active route (solution path). After the human links a node of the current route to a node of another route, replan already selects that route and its entry_node automatically — this tool is for deliberate switching. Start work at entry_node (or the first unfinished node of the route). Defaults to git:false: no branch switching.',
+      parameters: {
+        type: 'object',
+        properties: {
+          route: { type: 'string', description: '目标 route id。' },
+          entry_node: { type: 'string', description: '可选，新路线的入口节点（必须是该路线的节点）。' },
+          git: { type: 'boolean', description: '是否切换 git 分支（默认 false）。' },
+          actor: { enum: ['agent', 'human', 'system'], description: '默认 agent。' },
+          root: ROOT_PROP,
+        },
+        required: ['route'],
+      },
+      output: OUTPUT,
+      execute: guard(async (args, exec) => {
+        const root = rootOf(args, exec);
+        const result = selectRoute({
+          root,
+          cwd: exec.cwd ?? process.cwd(),
+          route: args.route,
+          entry_node: args.entry_node,
+          git: args.git === true,
+          actor: args.actor ?? 'agent',
+        });
+        return {
+          ok: true,
+          root,
+          route: result.route,
+          branch: result.branch,
+          git: result.git,
+          summary: buildSummary({ root, window: 2 }),
+        };
+      }),
+    },
+    {
       name: 'goalnav_approve',
       description:
         'Approve a plan version as a human decision (defaults to the latest version). Every stage node needs acceptance criteria before the plan is ready; when readiness blockers exist the call returns code VALIDATION with blockers. Claims are refused until the latest plan has a matching approval.',
@@ -222,6 +268,7 @@ function buildToolDefinitions() {
           evidence: args.evidence ?? [],
           actor: args.actor ?? 'agent',
           member: args.member,
+          member_session: sessionOf(exec),
           id: args.id,
         });
         return { ok: true, root, ...result, summary: buildSummary({ root, window: 2 }) };
@@ -261,6 +308,7 @@ function buildToolDefinitions() {
           route: args.route,
           actor: args.actor ?? 'agent',
           member: args.member,
+          member_session: sessionOf(exec),
           id: args.id,
         });
         return {
@@ -302,6 +350,7 @@ function buildToolDefinitions() {
           data: args.data,
           actor: args.actor ?? 'agent',
           member: args.member,
+          member_session: sessionOf(exec),
           id: args.id,
         });
         return { ok: true, root, observation: result.observation, summary: buildSummary({ root, window: 2 }) };
@@ -530,6 +579,7 @@ async function handlePlanRequest(request, response) {
           previous_version: saved.previous_version,
           diff: saved.diff,
           warnings: saved.warnings,
+          route_switch: saved.route_switch ?? null,
         },
       });
     } catch (error) {
@@ -618,6 +668,54 @@ async function handleDecisionRequest(request, response, kind) {
   }
 }
 
+/**
+ * Switch the active route from the sidebar (route chips). Never touches git;
+ * the host repo branch is not this UI's business.
+ */
+async function handleRouteRequest(request, response) {
+  if (!sameOrigin(request)) {
+    sendJson(response, 403, { ok: false, code: 'FORBIDDEN', error: 'cross-origin request refused' });
+    return;
+  }
+  if (request.method !== 'POST') {
+    sendJson(response, 405, { ok: false, code: 'METHOD_NOT_ALLOWED', error: 'method not allowed' });
+    return;
+  }
+  const contentType = String(request.headers['content-type'] ?? '').toLowerCase();
+  if (!contentType.includes('application/json')) {
+    sendJson(response, 415, { ok: false, code: 'UNSUPPORTED_MEDIA_TYPE', error: 'content-type must be application/json' });
+    return;
+  }
+  let body;
+  try {
+    body = await readJsonBody(request);
+  } catch (error) {
+    sendJson(response, error.status ?? 400, errorPayload(error, undefined));
+    return;
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    sendJson(response, 400, { ok: false, code: 'VALIDATION', error: 'request body must be a JSON object' });
+    return;
+  }
+  const root = routeRoot(body.root, body.cwd);
+  try {
+    const res = selectRoute({
+      cwd: path.dirname(root),
+      root,
+      route: body.route,
+      entry_node: typeof body.entry_node === 'string' && body.entry_node.trim() !== '' ? body.entry_node.trim() : undefined,
+      git: false,
+      actor: 'human',
+    });
+    const graph = buildGraph({ cwd: path.dirname(root), root, window: 2 });
+    sendJson(response, 200, { ok: true, initialized: true, ...graph, route: res.route, decision: { route: res.route.id } });
+  } catch (error) {
+    const code = error instanceof SessionError ? error.code : 'ERROR';
+    const status = code === 'VALIDATION' || code === 'USAGE' ? 400 : code === 'NOT_INITIALIZED' ? 404 : 500;
+    sendJson(response, status, errorPayload(error, root));
+  }
+}
+
 /* ── 宿主入口 ───────────────────────────────────────────────────────────── */
 
 export function apply(ctx) {
@@ -695,6 +793,11 @@ export function apply(ctx) {
         path: '/goalnav/accept',
         handler: (request, response) => handleDecisionRequest(request, response, 'accept'),
       });
+      const disposeRoute = webServer.register({
+        kind: 'exact',
+        path: '/goalnav/route',
+        handler: handleRouteRequest,
+      });
       const disposeAssets = Object.entries(MASCOT_ANIMATIONS).map(([state, file]) =>
         webServer.register({
           kind: 'exact',
@@ -702,9 +805,9 @@ export function apply(ctx) {
           handler: (request, response) => handleAssetRequest(request, response, file, 'video/webm'),
         }),
       );
-      console.log(`[dsh-goalnav] mounted GET /goalnav/summary, GET|POST /goalnav/plan, POST /goalnav/approve, POST /goalnav/accept, GET /goalnav/asset/dafeiyu/{${Object.keys(MASCOT_ANIMATIONS).join(',')}}.webm`);
+      console.log(`[dsh-goalnav] mounted GET /goalnav/summary, GET|POST /goalnav/plan, POST /goalnav/approve, POST /goalnav/accept, POST /goalnav/route, GET /goalnav/asset/dafeiyu/{${Object.keys(MASCOT_ANIMATIONS).join(',')}}.webm`);
       return () => {
-        for (const dispose of [dispose, disposePlan, disposeApprove, disposeAccept, ...disposeAssets]) {
+        for (const dispose of [dispose, disposePlan, disposeApprove, disposeAccept, disposeRoute, ...disposeAssets]) {
           try {
             dispose?.();
           } catch {

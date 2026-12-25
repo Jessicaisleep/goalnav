@@ -385,3 +385,14 @@
   - 数据：`tasks/migrate-dogfood.mjs` 把仓库自带 `.goalnav` 的 v1 计划 n2 补上 criteria ['sc1'] → 提交 v2 → 审批，修复本地「已完成但待审批」的真实数据。
 - 怎么验证：`node --check src/adapters/dsh/client.js` 通过；`node --test` → 160 tests / 160 pass / 0 fail（20.6s）；独立无头 Edge 预览（`C:\Users\26035\AppData\Local\Temp\gn-preview`，560x1200）用真实 `buildGraph` 负载渲染：两条活跃鱼名字框「研究员」「验收员」清晰、待审批 banner 按钮「批准并开工」+ ✕ 正常、start 节点不再被误算进已完成说明。截图 `C:\Users\26035\AppData\Local\Temp\gn-preview\preview-two.png`、`preview-pending.png`。
 - 说明：真机 DSH 侧栏需用户 Ctrl+R 刷新后确认（本会话桌面输入仍被拒 HOST_INPUT_DENIED）。README 已同步。
+
+## 2026-12-26 · 桌宠名字/点击子会话/异常提示 + 多路线切换交接（用户 m06627）
+
+- 用户要求：① 大肥鱼名字框用子智能体任务短名或成员名，点鱼打开对应子智能体会话，非子智能体不出名字框；会话异常中断时名字下红字提示并在名字框红描边。② 如实汇报上次数学题是否真的开了多分支、哪条路线成功。③ 人在拓扑上画 A 节点 a → B 节点 b 后，模型要正确切方法，不是沿着 A 无用作废；说明从哪继续、位置对不对。
+- 做了什么：`src/core/session.js` `computeNext` 重写路线分支：从 `entry_node` 起第一个未完成节点 `target`，其前置只认“已 done 或在 entry 之前”的节点；若有未满足且自身前置都已满足的阻塞节点（在路线内），先返回这些阻塞节点做完再到 `target`，避免 entry 被旧路线活跃节点卡死，也避免重做 B 的入口之前节点。`replanProject` 用 `detectRouteHandoff` 识别 `a→b` 新边（a 在当前路线且 done/active，b 在另一路线）→ `route_switch` 并自动 `route.select`（`auto:true`、`entry_node:b`）。
+- `src/adapters/dsh/index.js`：claim/accept/observe 追加 `member_session`（`exec.agent.id`）；新增 `goalnav_select_route` 工具与 `POST /goalnav/route`；plan POST 返回 `saved.route_switch`。MCP 增 `goalnav_select_route`（13 工具）；CLI `route select --entry-node`。
+- `src/adapters/dsh/client.js`：`fishSubagent` 仅在 DSH `subagentCatalog` 查到子会话时显示名字框、点击打开该子会话（根会话/非子会话不出框不可点），名字取子智能体 `label`（任务短名）回退成员名；异常中断（inactive 且 `lastTurnCompleted !== true`）名字框红描边 + 名字下红字；头部新增路线芯片（`summary.routing.routes`，点击 `POST /goalnav/route`，显示「从 X 续跑」）。
+- 测试：新增 `tests/handoff.test.js` 3 用例（done 节点交接从落点续跑、活跃节点先完成后交接、`entry_node` 不碰 git）；`tests/dsh.test.js` 增 HTTP 端到端（人画 a→b → `route_switch` → 下一步 `b@r-b` → 切回 r-a）和 `member_session` 断言；`examples/w2-fixture/expected-state.json` 重生成（claims 增 `member_session: null`）。
+- 真实记录（math-01，`E:\DSHWORK\Agent导航仪\解题实测\math-01\.goalnav`，2026-12-25T15:56:47Z–15:57:52Z）：有 7 节点 8 边 3 路线（r-a/r-b/r-c），但全部 claim 为同一主智能体（`no-member no-session`），依次 claim 了 n-a(r-a)、n-b(r-b)、n-c(r-c)，**没有 `route.select`、没有 `replan`**——三条路线都走了，不是“择一成功”，无法从记录判定哪条失败；也没有截图能证明当时侧栏显示过多分支。
+- 怎么验证：`node --test` → **163 tests / 163 pass / 0 fail**；`node scripts/smoke.mjs` → **11/11**；`node evals/run.mjs --check` → precision 1 / recall 1 / falseStopRate 0，gate PASS；`node --check src/adapters/dsh/client.js` 通过。
+- 说明：真机 DSH 侧栏桌面输入仍被拒（HOST_INPUT_DENIED），视觉未真机复验；用户刷新页面后确认。README 同步（DSH 9 工具 / MCP 13 工具 / 路线芯片与交接）。

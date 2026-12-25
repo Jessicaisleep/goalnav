@@ -16,6 +16,7 @@ import {
   calibrate,
   initProject,
   replanProject,
+  selectRoute,
   submitPlan,
 } from '../../core/session.js';
 
@@ -199,6 +200,33 @@ export function createGoalnavServer({ defaultRoot } = {}) {
     guard(async (args) => {
       const { root, cwd } = resolveArgs(args);
       return replanProject({ cwd, root, plan: args.plan, reason: args.reason, actor: args.actor ?? 'agent' });
+    }),
+  );
+
+  server.registerTool(
+    'goalnav_select_route',
+    {
+      title: 'Switch the active route',
+      description:
+        'Make a route the active solution path; optional entry_node resumes inside that route instead of at its first node (used when a human links a node of the current route into another route — replan detects that automatically). git defaults to true here (branch switch); pass git:false to only record the selection.',
+      inputSchema: {
+        route: z.string().min(1).describe('Route id from the current plan.'),
+        entry_node: z.string().optional().describe('First node to work on in the new route.'),
+        git: z.boolean().optional().describe('Allow switching a git branch (default true).'),
+        actor: z.enum(['agent', 'human', 'system']).optional(),
+        root: rootArg,
+      },
+    },
+    guard(async (args) => {
+      const { root, cwd } = resolveArgs(args);
+      return selectRoute({
+        cwd,
+        root,
+        route: args.route,
+        entry_node: args.entry_node,
+        git: args.git !== false,
+        actor: args.actor ?? 'agent',
+      });
     }),
   );
 

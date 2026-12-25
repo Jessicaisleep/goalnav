@@ -422,6 +422,7 @@ function cmdRoute(argv) {
     actor: { type: 'string' },
     now: { type: 'string' },
     'skip-git': { type: 'boolean' },
+    'entry-node': { type: 'string' },
   });
   const [sub, ...rest] = parsed.positionals;
   const values = parsed.values;
@@ -506,7 +507,10 @@ function cmdRoute(argv) {
   if (sub === 'select') {
     const routeId = rest[0] ?? values.id;
     if (!routeId || rest.length > 1) {
-      throw new CliError('usage: goalnav route select <routeId> [--actor human] [--skip-git]', EXIT.USAGE);
+      throw new CliError(
+        'usage: goalnav route select <routeId> [--entry-node <id>] [--actor human] [--skip-git]',
+        EXIT.USAGE,
+      );
     }
     let result;
     try {
@@ -514,6 +518,7 @@ function cmdRoute(argv) {
         cwd,
         root,
         route: routeId,
+        entry_node: values['entry-node'],
         actor: values.actor ?? 'agent',
         git: values['skip-git'] !== true,
         now,

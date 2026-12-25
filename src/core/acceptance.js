@@ -90,6 +90,7 @@ export function deriveAcceptance({ plan, goal, events = [], claims = [], globalC
     ts: ev.ts ?? null,
     actor: ev.actor ?? 'agent',
     member: ev.member ?? null,
+    member_session: ev.member_session ?? null,
     };
     checks.push(check);
     if (!checksByNode.has(ev.node)) checksByNode.set(ev.node, []);

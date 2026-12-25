@@ -44,6 +44,7 @@ test('MCP server lists the GoalNav tools and runs the full workflow over stdio',
       'goalnav_outcome',
       'goalnav_predict',
       'goalnav_replan',
+      'goalnav_select_route',
       'goalnav_status',
       'goalnav_submit_plan',
     ]);

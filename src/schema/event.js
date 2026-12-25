@@ -64,6 +64,8 @@ export const ClaimEventSchema = z
     actor: z.enum(ACTORS).default('agent'),
     /** Optional team member id (e.g. a subagent name) when actor is just the role. */
     member: z.string().min(1).max(64).optional(),
+    /** Optional host session id of the subagent that made this claim (team -> mascot link). */
+    member_session: z.string().min(1).max(200).optional(),
   })
   .strict();
 
@@ -88,6 +90,7 @@ export const ObservationEventSchema = z
     data: z.record(z.unknown()).optional(),
     actor: z.enum(ACTORS).default('agent'),
     member: z.string().min(1).max(64).optional(),
+    member_session: z.string().min(1).max(200).optional(),
   })
   .strict();
 
@@ -157,6 +160,10 @@ export const RouteSelectEventSchema = z
     id: EventIdSchema,
     route: z.string().min(1),
     branch: z.string().min(1).optional(),
+    /** Where the agent should resume on the selected route (handoff from a manual edge). */
+    entry_node: z.string().min(1).optional(),
+    /** True when the switch was derived from a human plan edit rather than chosen by hand. */
+    auto: z.boolean().optional(),
     actor: z.enum(ACTORS).default('agent'),
   })
   .strict();
@@ -229,6 +236,7 @@ export const AcceptanceEventSchema = z
     note: z.string().optional(),
     actor: z.enum(ACTORS).default('agent'),
     member: z.string().min(1).max(64).optional(),
+    member_session: z.string().min(1).max(200).optional(),
   })
   .strict();
 

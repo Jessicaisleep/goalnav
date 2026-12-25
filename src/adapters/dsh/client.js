@@ -548,9 +548,67 @@ window.__ModuleLoader__.load({
       return 'idle'
     }
 
+    // 子智能体会话目录：从宿主 sessions 列表快照里递归取 parent 的子智能体条目，
+    // 合并子会话的运行/完成状态。纯函数，便于单测；snapshot 来自 hostCtx.sessions.list.getSnapshot()。
+    function subagentDirectory(snapshot, parentSessionId) {
+      const map = new Map()
+      const byId = snapshot?.byId ?? {}
+      const projections = snapshot?.projectionsBySession ?? {}
+      const queue = parentSessionId ? [parentSessionId] : []
+      const seen = new Set()
+      while (queue.length > 0) {
+        const parentId = queue.shift()
+        if (!parentId || seen.has(parentId)) continue
+        seen.add(parentId)
+        const entries = projections[parentId]?.values?.subagentCatalog
+        if (!Array.isArray(entries)) continue
+        for (const entry of entries) {
+          if (!entry || !entry.id || map.has(entry.id)) continue
+          const summary = byId[entry.id]
+          const running = summary?.running === true
+          const completed = summary?.projectionValues?.subagentTiming?.lastTurnCompleted === true
+          const mode = entry.mode ?? 'unknown'
+          map.set(entry.id, {
+            entry,
+            summary,
+            parentId,
+            mode,
+            running,
+            completed,
+            abnormal: mode !== 'external' && !running && !completed,
+          })
+          queue.push(entry.id)
+        }
+      }
+      return map
+    }
+
+    function subagentLabel(info, fallback) {
+      const entry = info?.entry
+      return String(entry?.label || entry?.name || fallback || '')
+    }
+
+    // 每个工位鱼的子智能体身份：有子会话才有名字框；会话未运行且最后一回合未正常完成 → 异常中断。
+    function fishSubagent(member, directory) {
+      const session = member?.session ? String(member.session) : null
+      const info = session ? directory?.get?.(session) ?? null : null
+      const abnormal = info?.abnormal === true
+      // 只有目录里查得到的子会话才出名字框：主智能体自己的 session 不在目录里，
+      // 不会把「主会话」误标成子智能体，也不会渲染一个点不动的名字框。
+      return {
+        tagged: Boolean(info),
+        session: info ? session : null,
+        mode: info?.mode ?? 'continuable',
+        parentId: info?.parentId ?? null,
+        abnormal,
+        hint: abnormal ? '会话异常中断' : null,
+        label: info ? subagentLabel(info, memberLabel(member)) : memberLabel(member),
+      }
+    }
+
     // 大肥鱼工位：每个「正在干活」的节点各出一条鱼（同一节点取最新触达的成员），
     // 鱼下方带名字框；没有活跃节点时退化为一条鱼（按全局状态）。多智能体一眼能分清了。
-    function mascotMembers(summary, plan) {
+    function mascotMembers(summary, plan, directory) {
       const team = Array.isArray(summary?.team) ? summary.team : []
       const planNodeIds = new Set((plan?.nodes ?? []).map((n) => n.id))
       const status = nodeStatusMap(summary)
@@ -562,13 +620,20 @@ window.__ModuleLoader__.load({
       }
       if (activeByNode.size > 0) {
         return [...activeByNode.values()].map((member) => {
-          const label = memberLabel(member)
+          const sub = fishSubagent(member, directory)
           return {
             key: member.node,
             node: member.node,
-            label,
+            label: sub.label,
             anim: mascotMemberAnim(member, summary),
-            color: actorColor(label),
+            color: actorColor(sub.label),
+            owner: true,
+            tagged: sub.tagged,
+            session: sub.session,
+            mode: sub.mode,
+            parentId: sub.parentId,
+            abnormal: sub.abnormal,
+            hint: sub.hint,
           }
         })
       }
@@ -581,15 +646,23 @@ window.__ModuleLoader__.load({
           break
         }
       }
-      const label = owner ? memberLabel(owner) : '大肥鱼'
+      const sub = owner
+        ? fishSubagent(owner, directory)
+        : { tagged: false, session: null, mode: 'continuable', parentId: null, abnormal: false, hint: null, label: '大肥鱼' }
       return [
         {
           key: nodeId,
           node: nodeId,
-          label,
+          label: sub.label,
           anim: mascotState(summary),
-          color: actorColor(label),
+          color: actorColor(sub.label),
           owner: Boolean(owner),
+          tagged: sub.tagged,
+          session: sub.session,
+          mode: sub.mode,
+          parentId: sub.parentId,
+          abnormal: sub.abnormal,
+          hint: sub.hint,
         },
       ]
     }
@@ -843,6 +916,14 @@ window.__ModuleLoader__.load({
 .gn-side-progress{display:flex;align-items:center;gap:8px;font-size:11px;line-height:16px;color:var(--gn-muted-fg)}
 .gn-side-progress .gn-progress{flex:1 1 auto;height:5px}
 .gn-progress-num{font-variant-numeric:tabular-nums;flex:none}
+.gn-routes{display:flex;flex-wrap:wrap;align-items:center;gap:4px;font-size:11px;line-height:16px;color:var(--gn-muted-fg)}
+.gn-routes-label{font-weight:500;margin-right:2px}
+.gn-route-chip{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:999px;border:1px solid var(--gn-border);background:var(--gn-card);color:var(--gn-fg);font-family:inherit;font-size:11px;font-weight:500;line-height:1;cursor:pointer;white-space:nowrap;transition:background .12s,color .12s,border-color .12s}
+.gn-route-chip:hover:not(:disabled){background:var(--gn-hover)}
+.gn-route-chip:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in oklab,var(--gn-primary) 20%,transparent)}
+.gn-route-chip:disabled{opacity:.45;cursor:not-allowed}
+.gn-route-chip.gn-on{background:var(--gn-primary);color:var(--gn-primary-fg);border-color:transparent;font-weight:600}
+.gn-routes-hint{color:var(--gn-subtle);font-size:10.5px;margin-left:2px}
 .gn-sm-btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;height:26px;padding:0 9px;border-radius:calc(var(--gn-radius) - 4px);border:1px solid var(--gn-border);background:var(--gn-card);color:var(--gn-fg);font-family:inherit;font-size:11.5px;font-weight:500;line-height:1;cursor:pointer;white-space:nowrap;flex:none;transition:background .12s,color .12s,border-color .12s}
 .gn-sm-btn:hover:not(:disabled){background:var(--gn-hover)}
 .gn-sm-btn:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in oklab,var(--gn-primary) 20%,transparent)}
@@ -895,10 +976,15 @@ window.__ModuleLoader__.load({
 .gn-legend span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 .gn-legend i{display:inline-block;width:6px;height:6px;border-radius:50%}
 .gn-fish{pointer-events:none;transition:transform .9s cubic-bezier(.34,1.4,.64,1)}
+.gn-fish-click{cursor:pointer;pointer-events:auto}
+.gn-fish-click .gn-fish-fo{pointer-events:auto}
+.gn-fish-click .gn-fish-video{pointer-events:auto;cursor:pointer}
 .gn-fish-fo{pointer-events:none;overflow:visible}
 .gn-fish-video{width:100%;height:100%;display:block;object-fit:contain;pointer-events:none;filter:drop-shadow(0 3px 4px rgba(0,0,0,.16))}
 .gn-fish-tag-bg{stroke:var(--gn-card);stroke-width:1.5}
+.gn-fish-tag-err{stroke:#dc2626;stroke-width:2.2}
 .gn-fish-tag-text{font-size:10px;font-weight:600;fill:#fff;font-family:var(--dsw-font-family);pointer-events:none;letter-spacing:.01em}
+.gn-fish-hint{font-size:9px;font-weight:600;fill:#dc2626;font-family:var(--dsw-font-family);pointer-events:none}
 .gn-team-badge{pointer-events:none}
 .gn-team-circle{stroke:var(--gn-card);stroke-width:1.5}
 .gn-team-initial{font-size:9px;font-weight:700;fill:#fff;font-family:var(--dsw-font-family);pointer-events:none}
@@ -1257,6 +1343,9 @@ window.__ModuleLoader__.load({
       const [armed, setArmed] = React.useState(null)
       const [approvalDismissed, setApprovalDismissed] = React.useState('')
       const [tick, setTick] = React.useState(0)
+      const hostCtx = props?.hostCtx ?? null
+      const sessionId = props?.sessionId ?? null
+      const [directory, setDirectory] = React.useState(() => new Map())
 
       const rootRef = React.useRef(rootInput)
       rootRef.current = rootInput
@@ -1303,6 +1392,81 @@ window.__ModuleLoader__.load({
         }, 4000)
         return () => clearInterval(id)
       }, [load, tick])
+
+      // 子智能体会话目录 + 运行状态：订阅宿主 sessions 列表，页面可见时每 4 秒重取投影。
+      React.useEffect(() => {
+        const sessions = hostCtx?.sessions
+        if (!sessions?.list?.subscribe) {
+          setDirectory(new Map())
+          return undefined
+        }
+        const refresh = () => {
+          try {
+            const next = subagentDirectory(sessions.list.getSnapshot(), sessionId)
+            setDirectory((prev) => {
+              if (prev.size !== next.size) return next
+              for (const [id, item] of next) {
+                const old = prev.get(id)
+                if (
+                  !old ||
+                  old.running !== item.running ||
+                  old.completed !== item.completed ||
+                  old.abnormal !== item.abnormal ||
+                  old.mode !== item.mode ||
+                  old.parentId !== item.parentId ||
+                  old.entry?.label !== item.entry?.label ||
+                  old.entry?.name !== item.entry?.name
+                ) {
+                  return next
+                }
+              }
+              return prev
+            })
+          } catch {
+            /* 宿主快照暂不可用 */
+          }
+        }
+        refresh()
+        const off = sessions.list.subscribe(refresh)
+        const kick = () => {
+          try {
+            const pending = sessions.refreshProjections?.(sessionId)
+            if (pending && typeof pending.catch === 'function') pending.catch(() => {})
+          } catch {
+            /* 忽略：下一轮再试 */
+          }
+        }
+        kick()
+        const timer = setInterval(() => {
+          if (!document.hidden) {
+            kick()
+            refresh()
+          }
+        }, 4000)
+        return () => {
+          if (typeof off === 'function') off()
+          clearInterval(timer)
+        }
+      }, [hostCtx, sessionId])
+
+      const openSubagent = (fish) => {
+        if (!fish?.session) return
+        const address = {
+          parentSessionId: fish.parentId ?? sessionId,
+          childSessionId: fish.session,
+          mode: fish.mode ?? 'continuable',
+        }
+        try {
+          const workspace = hostCtx?.uiWorkspace
+          if (typeof workspace?.openSession !== 'function') {
+            setToast({ kind: 'error', text: '无法打开子智能体会话：宿主未提供会话跳转能力' })
+            return
+          }
+          workspace.openSession(address)
+        } catch (err) {
+          setToast({ kind: 'error', text: `打开子智能体会话失败：${err instanceof Error ? err.message : String(err)}` })
+        }
+      }
 
       React.useEffect(() => {
         if (!toast) return undefined
@@ -1457,6 +1621,32 @@ window.__ModuleLoader__.load({
             ? `计划 v${res.decision.version} 已批准过`
             : `已批准计划 v${res.decision?.version ?? plan.version}，可以开工`,
         )
+      }
+
+      async function selectActiveRoute(routeId) {
+        if (!routeId || saving) return
+        const current = summary?.routing?.selected_route?.route ?? null
+        if (routeId === current && !summary?.routing?.selected_route?.entry_node) {
+          setToast({ kind: 'ok', text: `当前已是路线 ${routeId}` })
+          return
+        }
+        setSaving(true)
+        try {
+          const res = await fetchJson('/goalnav/route', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ root: (rootRef.current ?? '').trim(), route: routeId }),
+            timeout: 15000,
+          })
+          if (!res || res.ok !== true) throw new Error(res?.error ?? '切换路线失败')
+          setData(res)
+          setError('')
+          setToast({ kind: 'ok', text: `已切换到路线 ${res.route?.name ?? routeId}` })
+        } catch (err) {
+          setToast({ kind: 'error', text: err instanceof Error ? err.message : String(err) })
+        } finally {
+          setSaving(false)
+        }
       }
 
       // 审批未就绪时的入口：把用户带到最该修的那个阶段节点（缺验收标准），
@@ -1643,7 +1833,7 @@ window.__ModuleLoader__.load({
       function renderGraph() {
         if (!layout) return null
         const teamMap = teamByNode(summary)
-        const fishes = mascotMembers(summary, plan)
+        const fishes = mascotMembers(summary, plan, directory)
           .map((fish) => ({ ...fish, pos: layout.positions[fish.node] }))
           .filter((fish) => fish.pos)
         return h(
@@ -1807,12 +1997,20 @@ window.__ModuleLoader__.load({
                 'g',
                 {
                   key: fish.key,
-                  className: `gn-fish ${fish.owner ? 'gn-fish-member' : 'gn-fish-idle'}`,
+                  className: `gn-fish ${fish.owner ? 'gn-fish-member' : 'gn-fish-idle'}${fish.session ? ' gn-fish-click' : ''}`,
                   style: {
                     transform: `translate(${fish.pos.x + fish.pos.w + 4}px, ${fish.pos.y + (fish.pos.h - MASCOT_H) / 2}px)`,
                   },
+                  onClick: (event) => {
+                    event?.stopPropagation?.()
+                    openSubagent(fish)
+                  },
                 },
-                h('title', null, `${fish.label} 正在 ${fish.node}（${KIND_LABEL[plan?.nodes?.find((n) => n.id === fish.node)?.kind] ?? ''}）`),
+                h(
+                  'title',
+                  null,
+                  `${fish.label} 在 ${fish.node}（${KIND_LABEL[plan?.nodes?.find((n) => n.id === fish.node)?.kind] ?? ''}）${fish.session ? '：点击打开子智能体会话' : ''}${fish.hint ? `；${fish.hint}` : ''}`,
+                ),
                 h(
                   'foreignObject',
                   { width: MASCOT_W, height: MASCOT_H, x: 0, y: 0, className: 'gn-fish-fo' },
@@ -1828,25 +2026,34 @@ window.__ModuleLoader__.load({
                     'aria-hidden': true,
                   }),
                 ),
-                h(
-                  'g',
-                  {
-                    className: 'gn-fish-tag',
-                    transform: `translate(${Math.round((MASCOT_W - tagW) / 2)}, ${MASCOT_H + 1})`,
-                  },
-                  h('rect', {
-                    className: 'gn-fish-tag-bg',
-                    width: tagW,
-                    height: 15,
-                    rx: 7.5,
-                    style: { fill: fish.color },
-                  }),
-                  h(
-                    'text',
-                    { className: 'gn-fish-tag-text', x: tagW / 2, y: 10.5, textAnchor: 'middle' },
-                    clip,
-                  ),
-                ),
+                fish.tagged
+                  ? h(
+                      'g',
+                      {
+                        className: 'gn-fish-tag',
+                        transform: `translate(${Math.round((MASCOT_W - tagW) / 2)}, ${MASCOT_H + 1})`,
+                      },
+                      h('rect', {
+                        className: `gn-fish-tag-bg${fish.abnormal ? ' gn-fish-tag-err' : ''}`,
+                        width: tagW,
+                        height: 15,
+                        rx: 7.5,
+                        style: { fill: fish.color },
+                      }),
+                      h(
+                        'text',
+                        { className: 'gn-fish-tag-text', x: tagW / 2, y: 10.5, textAnchor: 'middle' },
+                        clip,
+                      ),
+                      fish.hint
+                        ? h(
+                            'text',
+                            { className: 'gn-fish-hint', x: tagW / 2, y: 27, textAnchor: 'middle' },
+                            fish.hint,
+                          )
+                        : null,
+                    )
+                  : null,
               )
             }),
           ),
@@ -2155,6 +2362,8 @@ window.__ModuleLoader__.load({
           : ''
       const approvalBannerVisible = Boolean(approval && !approval.approved && approvalDismissed !== approvalSig)
       const doneCount = (summary?.nodes?.done ?? []).filter((n) => n.kind !== 'start').length
+      const routes = Array.isArray(summary?.routing?.routes) ? summary.routing.routes : []
+      const selectedRoute = summary?.routing?.selected_route ?? null
 
       const pct =
         progress && progress.required > 0
@@ -2235,8 +2444,8 @@ window.__ModuleLoader__.load({
               h(Icon, { name: loading ? 'spinner' : 'refresh', size: 14, className: loading ? 'gn-spin' : '' }),
             ),
           ),
-          progress
-            ? h(
+            progress
+              ? h(
                 'div',
                 {
                   className: 'gn-side-progress',
@@ -2245,6 +2454,31 @@ window.__ModuleLoader__.load({
                 h('span', null, '目标覆盖'),
                 h('div', { className: 'gn-progress' }, h('div', { style: { width: `${pct}%` } })),
                 h('span', { className: 'gn-progress-num' }, `${progress.covered}/${progress.required} · ${pct}%`),
+              )
+              : null,
+          routes.length > 0
+            ? h(
+                'div',
+                { className: 'gn-routes', role: 'group', 'aria-label': '候选路线' },
+                h('span', { className: 'gn-routes-label' }, '路线'),
+                routes.map((r) =>
+                  h(
+                    'button',
+                    {
+                      key: r.id,
+                      type: 'button',
+                      disabled: saving,
+                      className: `gn-route-chip${selectedRoute?.route === r.id ? ' gn-on' : ''}`,
+                      title: `${r.name ?? r.id}：${(r.node_ids ?? []).join(' → ')}`,
+                      'aria-pressed': selectedRoute?.route === r.id ? 'true' : 'false',
+                      onClick: () => void selectActiveRoute(r.id),
+                    },
+                    r.name ?? r.id,
+                  ),
+                ),
+                selectedRoute?.entry_node
+                  ? h('span', { className: 'gn-routes-hint' }, `从 ${selectedRoute.entry_node} 续跑`)
+                  : null,
               )
             : null,
         ),
@@ -2611,7 +2845,7 @@ window.__ModuleLoader__.load({
 
     /* ── 模块导出 ───────────────────────────────────────────────────────── */
 
-    const inject = ['slots', 'sidebarRightTabs', 'sidebarRight']
+    const inject = ['slots', 'sidebarRightTabs', 'sidebarRight', 'sessions', 'uiWorkspace']
 
     function apply(ctx) {
       ctx.effect(() => {
@@ -2640,7 +2874,7 @@ window.__ModuleLoader__.load({
           const off = ctx.slots.inject('sidebar.right.pane.tab', () =>
             ctx.slots.register(
               { name: 'sidebar.right.pane.tab', key: TAB_ID },
-              (props) => h(SidebarPanel, props),
+              (props) => h(SidebarPanel, { ...props, hostCtx: ctx }),
             ),
           )
           if (typeof off === 'function') disposers.push(off)
@@ -2709,6 +2943,9 @@ window.__ModuleLoader__.load({
         mascotState,
         mascotMemberAnim,
         mascotMembers,
+        subagentDirectory,
+        subagentLabel,
+        fishSubagent,
         selectSessionDirectory,
         graphUrl,
       },

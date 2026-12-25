@@ -158,6 +158,8 @@
       "status": "verified",
       "route": null,
       "actor": "agent",
+      "member": null,
+      "member_session": null,
       "ts": "2026-12-25T11:00:10.000Z",
       "evidence": [
         {
@@ -172,8 +174,7 @@
           "detail": "work/step1.txt sha256 5ce05e7682e7c08085a77b1cb7f460a1d3e3cc110339041edc94b677b08dc0d2",
           "rechecked": false
         }
-      ],
-      "member": null
+      ]
     },
     {
       "id": "c-002",
@@ -182,6 +183,8 @@
       "status": "verified",
       "route": null,
       "actor": "agent",
+      "member": null,
+      "member_session": null,
       "ts": "2026-12-25T11:00:11.000Z",
       "evidence": [
         {
@@ -196,8 +199,7 @@
           "detail": "work/step2.txt sha256 7d88701a96f2bd4f907e26b3bec937ce513cf37d88f419e295c0621db30302b7",
           "rechecked": false
         }
-      ],
-      "member": null
+      ]
     },
     {
       "id": "c-003",
@@ -206,6 +208,8 @@
       "status": "verified",
       "route": null,
       "actor": "agent",
+      "member": null,
+      "member_session": null,
       "ts": "2026-12-25T11:00:12.000Z",
       "evidence": [
         {
@@ -220,8 +224,7 @@
           "detail": "work/step3.txt sha256 86419e998405535bf63e27bac37e43f12400f06bfc4dacf158efc81f34d832b3",
           "rechecked": false
         }
-      ],
-      "member": null
+      ]
     },
     {
       "id": "c-004",
@@ -230,6 +233,8 @@
       "status": "verified",
       "route": null,
       "actor": "agent",
+      "member": null,
+      "member_session": null,
       "ts": "2026-12-25T11:00:13.000Z",
       "evidence": [
         {
@@ -244,8 +249,7 @@
           "detail": "work/step4.txt sha256 c62663f62b02bf7c16ba6c8e42b78e98ce4252ea9321da744596a1f7b55fe3d8",
           "rechecked": false
         }
-      ],
-      "member": null
+      ]
     }
   ],
   "observations": [],

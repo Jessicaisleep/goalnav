@@ -48,13 +48,20 @@ export function deriveRoutes(plan, events = []) {
       if (!routeMap.has(ev.route.id)) routeMap.set(ev.route.id, ev.route);
     } else if (ev.type === 'route.select') {
       if (routeMap.has(ev.route)) {
-        selected = { route: ev.route, branch: ev.branch ?? null, ts: ev.ts ?? null, actor: ev.actor };
+        selected = {
+          route: ev.route,
+          branch: ev.branch ?? null,
+          entry_node: ev.entry_node ?? null,
+          auto: ev.auto === true,
+          ts: ev.ts ?? null,
+          actor: ev.actor,
+        };
       }
     }
   }
   if (!selected && routeMap.size > 0) {
     const first = routeMap.values().next().value;
-    selected = { route: first.id, branch: null, ts: null, actor: null, default: true };
+    selected = { route: first.id, branch: null, entry_node: null, auto: false, ts: null, actor: null, default: true };
   }
   return { routes: [...routeMap.values()], selected };
 }
@@ -160,6 +167,7 @@ export function computeState({
       route: ev.route ?? null,
       actor: ev.actor ?? 'agent',
       member: ev.member ?? null,
+      member_session: ev.member_session ?? null,
       ts: ev.ts ?? null,
       evidence,
     };
@@ -198,6 +206,7 @@ export function computeState({
           data: ev.data ?? null,
           actor: ev.actor ?? 'agent',
           member: ev.member ?? null,
+          member_session: ev.member_session ?? null,
           ts: ev.ts ?? null,
         });
       } else {
@@ -256,7 +265,14 @@ export function computeState({
       }
     } else if (ev.type === 'route.select') {
       if (routeMap.has(ev.route)) {
-        selectedRoute = { route: ev.route, branch: ev.branch ?? null, ts: ev.ts ?? null, actor: ev.actor };
+        selectedRoute = {
+          route: ev.route,
+          branch: ev.branch ?? null,
+          entry_node: ev.entry_node ?? null,
+          auto: ev.auto === true,
+          ts: ev.ts ?? null,
+          actor: ev.actor,
+        };
       } else {
         warnings.push({
           code: 'unknown-route',
@@ -268,7 +284,7 @@ export function computeState({
   }
   if (!selectedRoute && routeMap.size > 0) {
     const first = routeMap.values().next().value;
-    selectedRoute = { route: first.id, branch: null, ts: null, actor: null, default: true };
+    selectedRoute = { route: first.id, branch: null, entry_node: null, auto: false, ts: null, actor: null, default: true };
   }
   const routes = [...routeMap.values()];
 

@@ -62,7 +62,7 @@ const PLAN = {
   ],
 };
 
-test('dsh-goalnav registers 8 tools and the summary + plan routes', () => {
+test('dsh-goalnav registers 9 tools and the summary + plan routes', () => {
   const { tools, routes } = makeHost();
   assert.deepEqual(
     [...tools.keys()].sort(),
@@ -73,11 +73,12 @@ test('dsh-goalnav registers 8 tools and the summary + plan routes', () => {
       'goalnav_init',
       'goalnav_next',
       'goalnav_observe',
+      'goalnav_select_route',
       'goalnav_status',
       'goalnav_submit_plan',
     ],
   );
-  assert.equal(routes.length, 9);
+  assert.equal(routes.length, 10);
   assert.deepEqual(
     routes.map((r) => r.path),
     [
@@ -85,6 +86,7 @@ test('dsh-goalnav registers 8 tools and the summary + plan routes', () => {
       '/goalnav/plan',
       '/goalnav/approve',
       '/goalnav/accept',
+      '/goalnav/route',
       '/goalnav/asset/dafeiyu/idle.webm',
       '/goalnav/asset/dafeiyu/work.webm',
       '/goalnav/asset/dafeiyu/done.webm',
@@ -126,10 +128,11 @@ test('dsh-goalnav tools run a full loop through session layer', async () => {
     writeFileSync(join(project, 'out.txt'), 'hello\n');
     const claim = await tools.get('goalnav_claim').execute(
       { root: project, node: 'n1', text: '写了 out.txt', evidence: [{ kind: 'file', path: 'out.txt' }], member: '研究员' },
-      {},
+      { agent: { id: 'child-session-1' } },
     );
     assert.equal(claim.ok, true, JSON.stringify(claim));
     assert.equal(claim.nodeStatus, 'done');
+    assert.equal(claim.claim.member_session, 'child-session-1');
     assert.equal(claim.summary.progress.percent, 100);
     const memberRow = claim.summary.team.find((m) => m.label === '研究员');
     assert.ok(memberRow, 'team should list the claiming member');
@@ -357,6 +360,62 @@ test('dsh sidebar 桌宠：每个活跃节点一条鱼，带成员名字与状�
     '大肥鱼',
   );
 
+  // 子智能体目录：递归取 catalog；标签取任务短名；inactive 且未正常完成 → 异常中断提示。
+  const { subagentDirectory } = plugin._internal;
+  const snapshot = {
+    byId: {
+      c1: { sessionId: 'c1', running: true, projectionValues: { subagentTiming: { lastTurnCompleted: false } } },
+      c2: { sessionId: 'c2', running: false, projectionValues: { subagentTiming: { lastTurnCompleted: true } } },
+      c3: { sessionId: 'c3', running: false, projectionValues: {} },
+      c4: { sessionId: 'c4', running: false, projectionValues: {} },
+    },
+    projectionsBySession: {
+      parent: {
+        values: {
+          subagentCatalog: [
+            { id: 'c1', name: 'researcher', label: '查资料', mode: 'continuable' },
+            { id: 'c2', name: 'checker', label: '核对数字', mode: 'continuable' },
+          ],
+        },
+      },
+      c1: {
+        values: {
+          subagentCatalog: [{ id: 'c3', name: 'worker', label: '深层子任务', mode: 'one-shot' }],
+        },
+      },
+    },
+  };
+  const dir = subagentDirectory(snapshot, 'parent');
+  assert.deepEqual([...dir.keys()].sort(), ['c1', 'c2', 'c3']);
+  assert.equal(dir.get('c1').abnormal, false);
+  assert.equal(dir.get('c2').abnormal, false);
+  assert.equal(dir.get('c3').abnormal, true);
+  assert.equal(dir.get('c3').parentId, 'c1');
+
+  const tagged = mascotMembers(
+    {
+      nodes: { active: [{ id: 'n1' }, { id: 'n2' }], pending: [], done: [], stale: [], failed: [] },
+      team: [
+        { label: '研究员', member: '研究员', actor: 'subagent', node: 'n1', kind: 'claim', session: 'c1' },
+        { label: '验收员', member: '验收员', actor: 'subagent', node: 'n2', kind: 'claim', session: 'c3' },
+      ],
+    },
+    plan,
+    dir,
+  );
+  assert.deepEqual(
+    tagged.map((f) => [f.label, f.tagged, f.session, f.mode, f.abnormal]),
+    [
+      ['查资料', true, 'c1', 'continuable', false],
+      ['深层子任务', true, 'c3', 'one-shot', true],
+    ],
+  );
+  assert.equal(tagged[1].hint, '会话异常中断');
+
+  // 没有 member_session 的成员（主智能体）不出名字框。
+  const plain = mascotMembers(summary, plan, dir);
+  assert.equal(plain.every((f) => f.tagged === false), true);
+
   // 单个成员的动画：节点失败/受阻 → blocked；完成/验收通过 → done；待审批 → think；干活 → work
   assert.equal(mascotMemberAnim({ node: 'n1' }, { nodes: { failed: [{ id: 'n1' }] } }), 'blocked');
   assert.equal(mascotMemberAnim({ node: 'n1' }, { nodes: { done: [{ id: 'n1' }] } }), 'done');
@@ -378,6 +437,88 @@ test('dsh sidebar 桌宠：每个活跃节点一条鱼，带成员名字与状�
     mascotMemberAnim({ node: 'n1' }, { nodes: { active: [{ id: 'n1' }] }, plan_approved: { version: 1 } }),
     'work',
   );
+});
+
+test('dsh-goalnav：人在侧栏画 A→B 的连线后，模型从连线落点继续（HTTP 端到端）', async () => {
+  const { tools, routes } = makeHost();
+  const { dir, project } = makeProject();
+  try {
+    const plan = {
+      goal_id: 'g-h',
+      nodes: [
+        { id: 'start', kind: 'start', title: '开始' },
+        { id: 'read', kind: 'step', title: '读题', criteria: ['sc1'] },
+        { id: 'a', kind: 'step', title: '方法A', criteria: ['sc1'] },
+        { id: 'b', kind: 'step', title: '方法B', criteria: ['sc1'] },
+        { id: 'verify', kind: 'step', title: '验证', criteria: ['sc1'] },
+        { id: 'goal', kind: 'goal', title: '完成' },
+      ],
+      edges: [
+        { from: 'start', to: 'read' },
+        { from: 'read', to: 'a' },
+        { from: 'a', to: 'verify' },
+        { from: 'read', to: 'b' },
+        { from: 'b', to: 'verify' },
+        { from: 'verify', to: 'goal' },
+      ],
+      routes: [
+        { id: 'r-a', name: '路线A', node_ids: ['read', 'a', 'verify'] },
+        { id: 'r-b', name: '路线B', node_ids: ['read', 'b', 'verify'] },
+      ],
+    };
+    const init = await tools
+      .get('goalnav_init')
+      .execute({ root: project, goal: { id: 'g-h', statement: '交接续跑', success_criteria: ['交付正确'] }, plan }, {});
+    assert.equal(init.ok, true, JSON.stringify(init));
+    assert.equal((await tools.get('goalnav_approve').execute({ root: project }, {})).ok, true);
+
+    writeFileSync(join(project, 'out.txt'), 'ok\n');
+    const ev = [{ kind: 'file', path: 'out.txt' }];
+    assert.equal((await tools.get('goalnav_claim').execute({ root: project, node: 'read', text: '读完', evidence: ev }, {})).ok, true);
+    assert.equal(
+      (await tools.get('goalnav_claim').execute({ root: project, node: 'a', route: 'r-a', text: 'A 完成', evidence: ev }, {})).ok,
+      true,
+    );
+
+    const planPost = routes.find((r) => r.path === '/goalnav/plan');
+    const headers = { host: '127.0.0.1:65523', 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' };
+    const saved = await invokeRoute(planPost, {
+      method: 'POST',
+      url: '/goalnav/plan',
+      headers,
+      body: JSON.stringify({
+        root: project,
+        reason: '人把路线 A 的 a 连到路线 B 的 b',
+        plan: { ...plan, edges: [...plan.edges, { from: 'a', to: 'b' }] },
+      }),
+    });
+    assert.equal(saved.status, 200, JSON.stringify(saved.json));
+    assert.deepEqual(saved.json.saved.route_switch, {
+      from: 'r-a',
+      to: 'r-b',
+      entry_node: 'b',
+      edge: { from: 'a', to: 'b' },
+    });
+    assert.equal(saved.json.summary.routing.selected_route.entry_node, 'b');
+
+    // 新版本重新审批后，下一步应是人连线落点 b（不是路线 B 的起点，也不是 A 的后续）。
+    assert.equal((await tools.get('goalnav_approve').execute({ root: project }, {})).ok, true);
+    const next = await tools.get('goalnav_next').execute({ root: project }, {});
+    assert.deepEqual(next.next.map((n) => [n.id, n.route]), [['b', 'r-b']]);
+
+    // 侧栏路线芯片：POST /goalnav/route 切换路线（不碰 git）
+    const routePost = routes.find((r) => r.path === '/goalnav/route');
+    const switched = await invokeRoute(routePost, {
+      method: 'POST',
+      url: '/goalnav/route',
+      headers,
+      body: JSON.stringify({ root: project, route: 'r-a' }),
+    });
+    assert.equal(switched.status, 200, JSON.stringify(switched.json));
+    assert.equal(switched.json.summary.routing.selected_route.route, 'r-a');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 async function invokeRoute(route, request) {
