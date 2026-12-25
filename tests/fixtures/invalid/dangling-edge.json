@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "goal_id": "g-demo",
+  "nodes": [
+    { "id": "start", "kind": "start", "title": "开始", "criteria": [] },
+    { "id": "n1", "kind": "step", "title": "读代码与测试", "criteria": ["sc1"] },
+    { "id": "n2", "kind": "decision", "title": "选择实现方式（新文件 / 改现有）", "criteria": ["sc1"] },
+    { "id": "n3", "kind": "step", "title": "实现 --json", "criteria": ["sc1"] },
+    { "id": "n4", "kind": "step", "title": "跑测试", "criteria": ["sc2"] },
+    { "id": "n5", "kind": "step", "title": "更新 README 与 --help 文案", "criteria": ["sc1"] },
+    { "id": "goal", "kind": "goal", "title": "--json 可用且无回归", "criteria": ["sc1", "sc2"] }
+  ],
+  "edges": [
+    { "from": "start", "to": "n1" },
+    { "from": "n1", "to": "n2" },
+    { "from": "n2", "to": "n3" },
+    { "from": "n3", "to": "n4" },
+    { "from": "n3", "to": "nX" },
+    { "from": "n4", "to": "n5" },
+    { "from": "n5", "to": "goal" }
+  ],
+  "routes": [
+    { "id": "main", "name": "主路线", "node_ids": ["n1", "n2", "n3", "n4", "n5"] }
+  ]
+}

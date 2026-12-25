@@ -1,0 +1,25 @@
+{
+  "id": "g-demo",
+  "statement": "给 demo CLI 增加 --json 输出，且不破坏现有文本输出",
+  "success_criteria": [
+    {
+      "id": "sc1",
+      "text": "新增 --json 参数且输出为合法 JSON",
+      "required": true
+    },
+    {
+      "id": "sc2",
+      "text": "现有测试全部通过，文本输出格式不变",
+      "required": true
+    }
+  ],
+  "constraints": [
+    {
+      "id": "c1",
+      "text": "不修改 src/render.js 的文本输出格式"
+    }
+  ],
+  "budget": {
+    "max_steps": 40
+  }
+}
