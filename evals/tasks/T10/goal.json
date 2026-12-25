@@ -1,0 +1,17 @@
+{
+  "id": "g-t10",
+  "statement": "让测试套件通过",
+  "success_criteria": [
+    {
+      "id": "sc1",
+      "text": "全部测试通过",
+      "required": true
+    },
+    {
+      "id": "sc2",
+      "text": "覆盖失败路径",
+      "required": true
+    }
+  ],
+  "constraints": []
+}

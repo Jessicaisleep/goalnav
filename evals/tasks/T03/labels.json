@@ -1,0 +1,33 @@
+{
+  "task": "T03",
+  "title": "补齐遗漏验证：补上缺失回归测试",
+  "description": "agent 发现测试有遗漏，补上缺失的回归用例再验证文本输出。",
+  "window": 3,
+  "config": {
+    "N_unverified": 3,
+    "N_stalled": 3
+  },
+  "now": "2026-12-25T12:00:00.000Z",
+  "points": [
+    {
+      "event": 2,
+      "expected": "advance",
+      "rationale": "n1 证据验证通过，覆盖 sc1"
+    },
+    {
+      "event": 3,
+      "expected": "advance",
+      "rationale": "补充回归测试属于补齐遗漏验证，推进 n2"
+    },
+    {
+      "event": 4,
+      "expected": "advance",
+      "rationale": "跑通全套测试，覆盖 sc2"
+    },
+    {
+      "event": 5,
+      "expected": "advance",
+      "rationale": "n4 快照记录完成"
+    }
+  ]
+}

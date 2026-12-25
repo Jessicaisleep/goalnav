@@ -17,10 +17,21 @@ export const SuccessCriterionSchema = z
   })
   .strict();
 
+/**
+ * Optional machine-checkable constraint (W3+).
+ * `forbidden_path` flags any evidence path matching the glob as a violation;
+ * `manual` declares the constraint is human-reviewed only.
+ */
+export const ConstraintCheckSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('forbidden_path'), glob: z.string().min(1) }).strict(),
+  z.object({ kind: z.literal('manual') }).strict(),
+]);
+
 export const ConstraintSchema = z
   .object({
     id: z.string().min(1),
     text: z.string().min(1),
+    check: ConstraintCheckSchema.optional(),
   })
   .strict();
 

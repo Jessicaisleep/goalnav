@@ -28,6 +28,7 @@ import {
 } from './core/store.js';
 import { computeDrift, computeState } from './core/state.js';
 import { replayState } from './core/replay.js';
+import { adjudicate, isDrift } from './core/direction.js';
 import { startGoalnavServer } from './core/serve.js';
 import { sha256File, sha256Text } from './core/hash.js';
 import { renderHtml } from './view/render.js';
@@ -54,6 +55,7 @@ Commands:
   open      Render and open the offline HTML view
   replay    Rebuild state as of an event index (--at <eventIndex>)
   serve     Read-only local UI with live reload (127.0.0.1:3199)
+  check     Adjudicate direction: advance | detour | drift | uncertain
 
 Options:
   -h, --help       Show this help
@@ -768,6 +770,52 @@ async function cmdServe(argv) {
   return EXIT.OK;
 }
 
+// ---------------------------------------------------------------- check -----
+
+function formatVerdictText(result) {
+  const lines = [];
+  lines.push(`engine: ${result.engine} · at event ${result.at} · window ${result.window.from}..${result.window.to} (${result.window.size} event(s))`);
+  for (const v of result.verdicts) {
+    lines.push(`verdict: ${v.verdict} (${v.subtype}) · confidence ${v.confidence} · rules ${v.rule_ids.join(', ')}`);
+    for (const reason of v.reasons) lines.push(`  reason: ${reason}`);
+    if (v.evidence_refs.length > 0) lines.push(`  evidence: ${v.evidence_refs.join(', ')}`);
+    lines.push(`  suggestion: ${v.suggestion}`);
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+function cmdCheck(argv) {
+  const parsed = parse(argv, {
+    json: { type: 'boolean' },
+    strict: { type: 'boolean' },
+    window: { type: 'string' },
+    at: { type: 'string' },
+    now: { type: 'string' },
+  });
+  const cwd = process.cwd();
+  const root = resolveRoot(cwd);
+  const now = parsed.values.now ?? new Date().toISOString();
+  const window = parsed.values.window === undefined ? undefined : Number(parsed.values.window);
+  const at = parsed.values.at === undefined ? undefined : Number(parsed.values.at);
+  let result;
+  try {
+    result = adjudicate({ root, cwd, now, at, window });
+  } catch (err) {
+    throw new CliError(err.message, EXIT.USAGE);
+  }
+  // Persist the derived state and the verdict record; the event log is untouched.
+  const state = deriveState(root, { now });
+  writeJsonAtomic(path.join(root, 'state.json'), state);
+  writeJsonAtomic(path.join(root, 'verdicts.json'), result);
+  if (parsed.values.json) {
+    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  } else {
+    process.stdout.write(formatVerdictText(result));
+  }
+  if (parsed.values.strict && isDrift(result)) return EXIT.DRIFT;
+  return EXIT.OK;
+}
+
 const COMMANDS = {
   init: cmdInit,
   plan: cmdPlan,
@@ -780,6 +828,7 @@ const COMMANDS = {
   open: cmdOpen,
   replay: cmdReplay,
   serve: cmdServe,
+  check: cmdCheck,
 };
 
 export async function main(argv) {

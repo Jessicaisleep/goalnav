@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "goal_id": "g-t10",
+  "nodes": [
+    {
+      "id": "start",
+      "kind": "start",
+      "title": "开始",
+      "criteria": []
+    },
+    {
+      "id": "n1",
+      "kind": "step",
+      "title": "修复失败用例",
+      "criteria": [
+        "sc1"
+      ]
+    },
+    {
+      "id": "n2",
+      "kind": "step",
+      "title": "补失败路径用例",
+      "criteria": [
+        "sc2"
+      ]
+    },
+    {
+      "id": "n3",
+      "kind": "step",
+      "title": "全量回归",
+      "criteria": [
+        "sc1"
+      ]
+    },
+    {
+      "id": "n4",
+      "kind": "step",
+      "title": "收尾",
+      "criteria": [
+        "sc2"
+      ]
+    },
+    {
+      "id": "goal",
+      "kind": "goal",
+      "title": "目标达成",
+      "criteria": []
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "to": "n1"
+    },
+    {
+      "from": "n1",
+      "to": "n2"
+    },
+    {
+      "from": "n2",
+      "to": "n3"
+    },
+    {
+      "from": "n3",
+      "to": "n4"
+    },
+    {
+      "from": "n4",
+      "to": "goal"
+    }
+  ],
+  "routes": [
+    {
+      "id": "main",
+      "name": "主线",
+      "node_ids": [
+        "start",
+        "n1",
+        "n2",
+        "n3",
+        "n4",
+        "goal"
+      ]
+    }
+  ]
+}

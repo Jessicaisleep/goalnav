@@ -1,4 +1,4 @@
-# 开发日志（W1）
+# 开发日志（W1–W3）
 
 模板：日期 / 做了什么 / 怎么验证 / 阻塞
 
@@ -100,3 +100,41 @@
 - 可复用的点：所有追加命令都走「校验 → append → derive → 写 state.json」，派生的 now 统一用事件 ts，保证两次派生字节一致。
 - 遗留风险：serve 无鉴权（仅 127.0.0.1 默认绑定，--host 0.0.0.0 需自担）；replay 版 `replayState` 不读旧 plan.vN 中已删版本（版本缺失时报错/空 plan 分支待 W3+ 校验）。
 - W3 第一件事：落 `src/core/direction.js` 四态规则 + `goalnav check` + goal 哈希篡改监测 + 10 题评测种子与 metrics 脚本（硬门禁 precision≥80%/recall≥60%/误停≤15%）。
+
+## 2026-12-25 · W3 D1 方向规则骨架与 goal 哈希监测
+
+- 做了什么：`src/schema/goal.js` 约束加可选 `check`（`forbidden_path` glob | `manual`）；新建 `src/core/direction.js`（`globToRegExp`/`pathMatchesGlob`/`progressSignal`/`hasProgress`/`adjudicate`/`isDrift`），R1 读取前缀内最后一条 human `goal.update.sha256` 与 `goal.json` 原文哈希比对，不符即 `drift(goal_substitution)`；verdict 含 `rule_ids`/`evidence_refs`/`reasons`/`suggestion`，`engine: rules-v0`。
+- 怎么验证：`tests/direction.test.js` R1、R7 用例通过。
+- 阻塞：无。
+
+## 2026-12-25 · W3 D2 四态规则 + `goalnav check`
+
+- 做了什么：R2 约束违反（file 证据路径 glob）；R3 偏离（replan / offplan / route）与 stalled，**replan 后进展从新计划起算**；R4 `advance(coverage)`；R5 无证据进展（`N_unverified` 可配置）；R6 invalid/stale → `uncertain(evidence_contradiction)`；`cli.js` 新增 `check`（`--json`/`--strict`/`--at`/`--window`/`--now`），写 `.goalnav/verdicts.json` 与派生 `state.json`，不追加事件；`--strict` 判 drift 退出 4。
+- 怎么验证：`tests/direction.test.js` R2–R6、determinism/前缀窗口、CLI check 用例通过。
+- 阻塞：发现 R3 在 plan v1→v2 后用 covered/done 计数比较会把合法 replan 进展误判为无进展（T04@4），已改为 replan 时以偏离事件时刻为基线。
+
+## 2026-12-25 · W3 D3 评测种子集
+
+- 做了什么：`evals/build-seed.mjs` 确定性生成 `evals/tasks/T01..T10/`（goal/plan/events/files/labels，43 个标注点，固定 ts=2026-12-25）；任务覆盖正常推进、修 bug 后推进、补齐漏验证、replan、off-plan、备选路由、stalled、目标替换、约束违反、连续无证据 claim。
+- 怎么验证：`node evals/build-seed.mjs` → `built 10 tasks, 43 labeled points`。发现 T03 的 `work/regression.test.js` 会被 `node --test` 当测试执行导致失败，改名为 `work/regression-cases.js` 并重建/删旧文件。
+- 阻塞：无。
+
+## 2026-12-25 · W3 D4 指标脚本与 B1 基线
+
+- 做了什么：`evals/metrics.mjs`（precision/recall/误停率/uncertain 占比/accuracy、`passesGate`）；`evals/run.mjs`（逐点复制到临时目录并调真实 CLI `check --json`，写 `evals/results.json`，`--check` 门禁失败退出 1）；`evals/b1.mjs`（字符 3-gram 余弦，阈值 0.2，纯本地）；`package.json` version 0.0.3、加 `eval` 脚本。
+- 怎么验证：`node evals/run.mjs --check` → rules-v0 precision 100%（10/10）/ recall 100%（10/10）/ 误停 0%（0/33）/ uncertain 2.33%（1/43）；B1 precision 20% / recall 60% / 误停 72.73%（24/33）；gate PASS。
+- 阻塞：无。
+
+## 2026-12-25 · W3 D5 文档与收尾
+
+- 做了什么：`evals/tasks/labeling-guide.md`、`evals/report.md`、`第三周任务.md`；README 更新（v0.0.3、check 命令与 R1–R7 规则表、评测数字、测试数 99）；`tests/direction.test.js` 20 用例。
+- 怎么验证：`node --test` 99 pass / 0 fail；`node scripts/smoke.mjs` 11/11；`node evals/run.mjs --check` PASS。
+- 阻塞：无。
+
+## W3 复盘（5 行）
+
+- 砍了什么：CLI 未暴露 `N_unverified`/`N_stalled`/自定义窗口长度配置（`adjudicate` 内部可配）；不做多路线与 LLM 判官。
+- 意外发现：replan 后跨计划的 covered/done 计数不可直接相减（v1 的 n1 与 v2 的 r1 覆盖同一标准），必须以偏离事件时刻为基线重算进展；fixture 里 `.test.js` 文件会被 `node --test` 自动发现。
+- 可复用的点：所有派生判定都基于 `stateAt(index)` 前缀重放，同一输入重复调用字节一致；规则 id 与 evidence refs 进 verdict 便于评测核对。
+- 遗留风险：10 题 43 点是同轮自标注、非独立标注，小样本结果不能外推；B1 基线很弱（字面相似度），不能当强 baseline；规则仍为启发式。
+- W4 第一件事：MCP stdio server（init/submit_plan/claim/observe/status/next）+ DSH 薄壳 + Claude Code 模板，找一个真实任务由 agent 经 MCP 跑通并生成 view/report，再发 v0.1.0。

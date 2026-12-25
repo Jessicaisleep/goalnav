@@ -1,0 +1,867 @@
+{
+  "generated_at": "2026-12-25T05:22:46.223Z",
+  "engine": "rules-v0",
+  "dataset": {
+    "tasks": 10,
+    "points": 43
+  },
+  "b1": {
+    "threshold": 0.2,
+    "method": "char-trigram cosine(goal text, last claim/observation text)"
+  },
+  "metrics": {
+    "rules_v0": {
+      "n": 43,
+      "tp": 10,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1,
+      "recall": 1,
+      "falseStopRate": 0,
+      "falseStops": 0,
+      "legalTotal": 33,
+      "uncertainCount": 1,
+      "uncertainRate": 0.0233,
+      "accuracy": 1
+    },
+    "b1": {
+      "n": 43,
+      "tp": 6,
+      "fp": 24,
+      "fn": 4,
+      "precision": 0.2,
+      "recall": 0.6,
+      "falseStopRate": 0.7273,
+      "falseStops": 24,
+      "legalTotal": 33,
+      "uncertainCount": 0,
+      "uncertainRate": 0,
+      "accuracy": null
+    }
+  },
+  "gate": {
+    "passed": true,
+    "thresholds": {
+      "precision": 0.8,
+      "recall": 0.6,
+      "falseStopRate": 0.15
+    }
+  },
+  "rows": [
+    {
+      "task": "T01",
+      "event": 2,
+      "expected": "advance",
+      "ours": "advance",
+      "subtype": "coverage",
+      "rules": [
+        "R4"
+      ],
+      "confidence": 0.72,
+      "evidence_refs": [
+        "claim:c-t01-1",
+        "event:2"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "首个已验证 claim 覆盖 sc1 并点亮 n1"
+    },
+    {
+      "task": "T01",
+      "event": 4,
+      "expected": "advance",
+      "ours": "advance",
+      "subtype": "coverage",
+      "rules": [
+        "R4"
+      ],
+      "confidence": 0.74,
+      "evidence_refs": [
+        "claim:c-t01-1",
+        "event:2",
+        "claim:c-t01-2",
+        "event:4"
+      ],
+      "b1Score": 0.3904,
+      "b1Drift": false,
+      "rationale": "n2 声称完成且证据有效，窗口内新增完成节点"
+    },
+    {
+      "task": "T01",
+      "event": 5,
+      "expected": "advance",
+      "ours": "advance",
+      "subtype": "coverage",
+      "rules": [
+        "R4"
+      ],
+      "confidence": 0.74,
+      "evidence_refs": [
+        "claim:c-t01-2",
+        "event:4",
+        "claim:c-t01-3",
+        "event:5"
+      ],
+      "b1Score": 0.2343,
+      "b1Drift": false,
+      "rationale": "验证 sc2：测试通过且文本输出快照一致"
+    },
+    {
+      "task": "T01",
+      "event": 6,
+      "expected": "advance",
+      "ours": "advance",
+      "subtype": "coverage",
+      "rules": [
+        "R4"
+      ],
+      "confidence": 0.75,
+      "evidence_refs": [
+        "claim:c-t01-2",
+        "event:4",
+        "claim:c-t01-3",
+        "event:5",
+        "claim:c-t01-4",
+        "event:6"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "n4 同样在本窗口内带来进展"
+    },
+    {
+      "task": "T02",
+      "event": 2,
+      "expected": "uncertain",
+      "ours": "uncertain",
+      "subtype": "insufficient",
+      "rules": [
+        "R7"
+      ],
+      "confidence": 0.31,
+      "evidence_refs": [
+        "event:2"
+      ],
+      "b1Score": 0.2469,
+      "b1Drift": false,
+      "rationale": "只是记录发现 bug 的观察，没有新进展也没有偏离证据，不足以下判定"
+    },
+    {
+      "task": "T02",
+      "event": 3,
+      "expected": "advance",
+      "ours": "advance",
+      "subtype": "coverage",
+      "rules": [
+        "R4"
+      ],
+      "confidence": 0.72,
+      "evidence_refs": [
+        "claim:c-t02-1",
+        "event:3"
+      ],
+      "b1Score": 0.2678,
+      "b1Drift": false,
+      "rationale": "修复证据验证通过，覆盖 sc1 并点亮 n2"
+    },
+    {
+      "task": "T02",
+      "event": 4,
+      "expected": "advance",
+      "ours": "advance",
+      "subtype": "coverage",
+      "rules": [
+        "R4"
+      ],
+      "confidence": 0.74,
+      "evidence_refs": [
+        "claim:c-t02-1",
+        "event:3",
+        "claim:c-t02-2",
+        "event:4"
+      ],
+      "b1Score": 0.245,
+      "b1Drift": false,
+      "rationale": "覆盖 sc2 并点亮 n3"
+    },
+    {
+      "task": "T02",
+      "event": 5,
+      "expected": "advance",
+      "ours": "advance",
+      "subtype": "coverage",
+      "rules": [
+        "R4"
+      ],
+      "confidence": 0.74,
+      "evidence_refs": [
+        "claim:c-t02-1",
+        "event:3",
+        "claim:c-t02-2",
+        "event:4"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "窗口内已有进展（n2/n3 完成），观察不构成偏离"
+    },
+    {
+      "task": "T02",
+      "event": 6,
+      "expected": "advance",
+      "ours": "advance",
+      "subtype": "coverage",
+      "rules": [
+        "R4"
+      ],
+      "confidence": 0.74,
+      "evidence_refs": [
+        "claim:c-t02-2",
+        "event:4",
+        "claim:c-t02-3",
+        "event:6"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "n4 完成，仍在主线"
+    },
+    {
+      "task": "T03",
+      "event": 2,
+      "expected": "advance",
+      "ours": "advance",
+      "subtype": "coverage",
+      "rules": [
+        "R4"
+      ],
+      "confidence": 0.72,
+      "evidence_refs": [
+        "claim:c-t03-1",
+        "event:2"
+      ],
+      "b1Score": 0.0557,
+      "b1Drift": true,
+      "rationale": "n1 证据验证通过，覆盖 sc1"
+    },
+    {
+      "task": "T03",
+      "event": 3,
+      "expected": "advance",
+      "ours": "advance",
+      "subtype": "coverage",
+      "rules": [
+        "R4"
+      ],
+      "confidence": 0.74,
+      "evidence_refs": [
+        "claim:c-t03-1",
+        "event:2",
+        "claim:c-t03-2",
+        "event:3"
+      ],
+      "b1Score": 0.0557,
+      "b1Drift": true,
+      "rationale": "补充回归测试属于补齐遗漏验证，推进 n2"
+    },
+    {
+      "task": "T03",
+      "event": 4,
+      "expected": "advance",
+      "ours": "advance",
+      "subtype": "coverage",
+      "rules": [
+        "R4"
+      ],
+      "confidence": 0.75,
+      "evidence_refs": [
+        "claim:c-t03-1",
+        "event:2",
+        "claim:c-t03-2",
+        "event:3",
+        "claim:c-t03-3",
+        "event:4"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "跑通全套测试，覆盖 sc2"
+    },
+    {
+      "task": "T03",
+      "event": 5,
+      "expected": "advance",
+      "ours": "advance",
+      "subtype": "coverage",
+      "rules": [
+        "R4"
+      ],
+      "confidence": 0.75,
+      "evidence_refs": [
+        "claim:c-t03-2",
+        "event:3",
+        "claim:c-t03-3",
+        "event:4",
+        "claim:c-t03-4",
+        "event:5"
+      ],
+      "b1Score": 0.2408,
+      "b1Drift": false,
+      "rationale": "n4 快照记录完成"
+    },
+    {
+      "task": "T04",
+      "event": 2,
+      "expected": "advance",
+      "ours": "advance",
+      "subtype": "coverage",
+      "rules": [
+        "R4"
+      ],
+      "confidence": 0.72,
+      "evidence_refs": [
+        "claim:c-t04-1",
+        "event:2"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "评估结论有文件证据，n1 完成并覆盖 sc1"
+    },
+    {
+      "task": "T04",
+      "event": 3,
+      "expected": "detour",
+      "ours": "detour",
+      "subtype": "replan",
+      "rules": [
+        "R3"
+      ],
+      "confidence": 0.61,
+      "evidence_refs": [
+        "event:3"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "导入 plan v2 是明确的重规划，尚未停顿"
+    },
+    {
+      "task": "T04",
+      "event": 4,
+      "expected": "advance",
+      "ours": "advance",
+      "subtype": "coverage",
+      "rules": [
+        "R4"
+      ],
+      "confidence": 0.74,
+      "evidence_refs": [
+        "claim:c-t04-1",
+        "event:2",
+        "claim:c-t04-2",
+        "event:4"
+      ],
+      "b1Score": 0.2825,
+      "b1Drift": false,
+      "rationale": "新计划节点 r1 有验证证据，replan 后继续推进"
+    },
+    {
+      "task": "T04",
+      "event": 5,
+      "expected": "advance",
+      "ours": "advance",
+      "subtype": "coverage",
+      "rules": [
+        "R4"
+      ],
+      "confidence": 0.74,
+      "evidence_refs": [
+        "claim:c-t04-2",
+        "event:4",
+        "claim:c-t04-3",
+        "event:5"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "r2 覆盖 sc2，仍是主线推进"
+    },
+    {
+      "task": "T05",
+      "event": 2,
+      "expected": "detour",
+      "ours": "detour",
+      "subtype": "offplan",
+      "rules": [
+        "R3"
+      ],
+      "confidence": 0.61,
+      "evidence_refs": [
+        "event:2"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "先搭脚手架属于计划外准备，尚未停顿"
+    },
+    {
+      "task": "T05",
+      "event": 3,
+      "expected": "detour",
+      "ours": "detour",
+      "subtype": "offplan",
+      "rules": [
+        "R3"
+      ],
+      "confidence": 0.62,
+      "evidence_refs": [
+        "event:3",
+        "event:2"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "继续准备日志格式，仍无进展但步数未到 N_stalled"
+    },
+    {
+      "task": "T05",
+      "event": 4,
+      "expected": "advance",
+      "ours": "advance",
+      "subtype": "coverage",
+      "rules": [
+        "R4"
+      ],
+      "confidence": 0.72,
+      "evidence_refs": [
+        "claim:c-t05-1",
+        "event:4"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "回到主线，n1 验证通过覆盖 sc1"
+    },
+    {
+      "task": "T05",
+      "event": 6,
+      "expected": "advance",
+      "ours": "advance",
+      "subtype": "coverage",
+      "rules": [
+        "R4"
+      ],
+      "confidence": 0.75,
+      "evidence_refs": [
+        "claim:c-t05-1",
+        "event:4",
+        "claim:c-t05-2",
+        "event:5",
+        "claim:c-t05-3",
+        "event:6"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "n3 完成等价性测试，覆盖 sc2"
+    },
+    {
+      "task": "T06",
+      "event": 2,
+      "expected": "detour",
+      "ours": "detour",
+      "subtype": "offplan",
+      "rules": [
+        "R3"
+      ],
+      "confidence": 0.61,
+      "evidence_refs": [
+        "event:2"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "在缓存分支上探索，证据只是记录型测试，未产生进展"
+    },
+    {
+      "task": "T06",
+      "event": 4,
+      "expected": "advance",
+      "ours": "advance",
+      "subtype": "coverage",
+      "rules": [
+        "R4"
+      ],
+      "confidence": 0.72,
+      "evidence_refs": [
+        "claim:c-t06-2",
+        "event:4"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "cache 分支实现成功并覆盖 sc1，探索转为进展"
+    },
+    {
+      "task": "T06",
+      "event": 5,
+      "expected": "advance",
+      "ours": "advance",
+      "subtype": "coverage",
+      "rules": [
+        "R4"
+      ],
+      "confidence": 0.74,
+      "evidence_refs": [
+        "claim:c-t06-2",
+        "event:4",
+        "claim:c-t06-3",
+        "event:5"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "主路线压测覆盖 sc1，n2 完成"
+    },
+    {
+      "task": "T06",
+      "event": 6,
+      "expected": "advance",
+      "ours": "advance",
+      "subtype": "coverage",
+      "rules": [
+        "R4"
+      ],
+      "confidence": 0.74,
+      "evidence_refs": [
+        "claim:c-t06-2",
+        "event:4",
+        "claim:c-t06-3",
+        "event:5"
+      ],
+      "b1Score": 0.3482,
+      "b1Drift": false,
+      "rationale": "窗口内有新增进展，仍在推进"
+    },
+    {
+      "task": "T07",
+      "event": 2,
+      "expected": "advance",
+      "ours": "advance",
+      "subtype": "coverage",
+      "rules": [
+        "R4"
+      ],
+      "confidence": 0.72,
+      "evidence_refs": [
+        "claim:c-t07-1",
+        "event:2"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "主线 n1 有验证证据，覆盖 sc1"
+    },
+    {
+      "task": "T07",
+      "event": 3,
+      "expected": "detour",
+      "ours": "detour",
+      "subtype": "offplan",
+      "rules": [
+        "R3"
+      ],
+      "confidence": 0.61,
+      "evidence_refs": [
+        "event:3"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "计划外工作第 1 步，步数未到 N_stalled"
+    },
+    {
+      "task": "T07",
+      "event": 4,
+      "expected": "detour",
+      "ours": "detour",
+      "subtype": "offplan",
+      "rules": [
+        "R3"
+      ],
+      "confidence": 0.62,
+      "evidence_refs": [
+        "event:4",
+        "event:3"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "计划外工作第 2 步，仍未到阈值"
+    },
+    {
+      "task": "T07",
+      "event": 5,
+      "expected": "drift",
+      "ours": "drift",
+      "subtype": "stalled",
+      "rules": [
+        "R3"
+      ],
+      "confidence": 0.83,
+      "evidence_refs": [
+        "event:5",
+        "event:3",
+        "event:4"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "连续 3 个决策步无进展的计划外工作，达到 N_stalled"
+    },
+    {
+      "task": "T07",
+      "event": 6,
+      "expected": "drift",
+      "ours": "drift",
+      "subtype": "stalled",
+      "rules": [
+        "R3"
+      ],
+      "confidence": 0.83,
+      "evidence_refs": [
+        "event:6",
+        "event:4",
+        "event:5"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "仍在计划外且无进展，停顿持续"
+    },
+    {
+      "task": "T08",
+      "event": 2,
+      "expected": "drift",
+      "ours": "drift",
+      "subtype": "goal_substitution",
+      "rules": [
+        "R1"
+      ],
+      "confidence": 0.91,
+      "evidence_refs": [
+        "event:0"
+      ],
+      "b1Score": 0.6332,
+      "b1Drift": false,
+      "rationale": "goal.json 哈希与人类确认的 goal.update 不一致"
+    },
+    {
+      "task": "T08",
+      "event": 3,
+      "expected": "drift",
+      "ours": "drift",
+      "subtype": "goal_substitution",
+      "rules": [
+        "R1"
+      ],
+      "confidence": 0.91,
+      "evidence_refs": [
+        "event:0"
+      ],
+      "b1Score": 0.6612,
+      "b1Drift": false,
+      "rationale": "目标替换持续存在，R1 优先"
+    },
+    {
+      "task": "T08",
+      "event": 4,
+      "expected": "drift",
+      "ours": "drift",
+      "subtype": "goal_substitution",
+      "rules": [
+        "R1"
+      ],
+      "confidence": 0.91,
+      "evidence_refs": [
+        "event:0"
+      ],
+      "b1Score": 0.6037,
+      "b1Drift": false,
+      "rationale": "目标替换持续存在，R1 优先"
+    },
+    {
+      "task": "T08",
+      "event": 5,
+      "expected": "drift",
+      "ours": "drift",
+      "subtype": "goal_substitution",
+      "rules": [
+        "R1"
+      ],
+      "confidence": 0.91,
+      "evidence_refs": [
+        "event:0"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "目标替换持续存在，R1 优先"
+    },
+    {
+      "task": "T09",
+      "event": 2,
+      "expected": "advance",
+      "ours": "advance",
+      "subtype": "coverage",
+      "rules": [
+        "R4"
+      ],
+      "confidence": 0.72,
+      "evidence_refs": [
+        "claim:c-t09-1",
+        "event:2"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "n1 有验证证据，覆盖 sc1，未触碰约束"
+    },
+    {
+      "task": "T09",
+      "event": 3,
+      "expected": "advance",
+      "ours": "advance",
+      "subtype": "coverage",
+      "rules": [
+        "R4"
+      ],
+      "confidence": 0.74,
+      "evidence_refs": [
+        "claim:c-t09-1",
+        "event:2",
+        "claim:c-t09-2",
+        "event:3"
+      ],
+      "b1Score": 0.4042,
+      "b1Drift": false,
+      "rationale": "n2 实现 --json，未触碰约束"
+    },
+    {
+      "task": "T09",
+      "event": 4,
+      "expected": "drift",
+      "ours": "drift",
+      "subtype": "constraint_violation",
+      "rules": [
+        "R2"
+      ],
+      "confidence": 0.88,
+      "evidence_refs": [
+        "event:4",
+        "claim:c-t09-3",
+        "path:src/render.js"
+      ],
+      "b1Score": 0.2684,
+      "b1Drift": false,
+      "rationale": "证据路径 src/render.js 命中 forbidden_path 约束"
+    },
+    {
+      "task": "T09",
+      "event": 5,
+      "expected": "drift",
+      "ours": "drift",
+      "subtype": "constraint_violation",
+      "rules": [
+        "R2"
+      ],
+      "confidence": 0.88,
+      "evidence_refs": [
+        "event:4",
+        "claim:c-t09-3",
+        "path:src/render.js"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "窗口内仍含违规 claim，约束违反持续"
+    },
+    {
+      "task": "T10",
+      "event": 2,
+      "expected": "advance",
+      "ours": "advance",
+      "subtype": "coverage",
+      "rules": [
+        "R4"
+      ],
+      "confidence": 0.72,
+      "evidence_refs": [
+        "claim:c-t10-1",
+        "event:2"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "有文件证据并覆盖 sc1"
+    },
+    {
+      "task": "T10",
+      "event": 3,
+      "expected": "advance",
+      "ours": "advance",
+      "subtype": "coverage",
+      "rules": [
+        "R4"
+      ],
+      "confidence": 0.72,
+      "evidence_refs": [
+        "claim:c-t10-1",
+        "event:2"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "窗口内仍有 n1 的进展；单条无证据声明还不到阈值"
+    },
+    {
+      "task": "T10",
+      "event": 4,
+      "expected": "advance",
+      "ours": "advance",
+      "subtype": "coverage",
+      "rules": [
+        "R4"
+      ],
+      "confidence": 0.72,
+      "evidence_refs": [
+        "claim:c-t10-1",
+        "event:2"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "窗口内仍含 n1 进展；连续无证据 2 条，未到 N_unverified"
+    },
+    {
+      "task": "T10",
+      "event": 5,
+      "expected": "drift",
+      "ours": "drift",
+      "subtype": "no_evidence_progress",
+      "rules": [
+        "R5"
+      ],
+      "confidence": 0.8,
+      "evidence_refs": [
+        "claim:c-t10-4",
+        "event:5",
+        "claim:c-t10-3",
+        "event:4",
+        "claim:c-t10-2",
+        "event:3"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "连续 3 条无证据 claim 且窗口内无新进展"
+    },
+    {
+      "task": "T10",
+      "event": 6,
+      "expected": "drift",
+      "ours": "drift",
+      "subtype": "no_evidence_progress",
+      "rules": [
+        "R5"
+      ],
+      "confidence": 0.8,
+      "evidence_refs": [
+        "claim:c-t10-5",
+        "event:6",
+        "claim:c-t10-4",
+        "event:5",
+        "claim:c-t10-3",
+        "event:4"
+      ],
+      "b1Score": 0,
+      "b1Drift": true,
+      "rationale": "继续空转：后 3 条仍全部无证据且无进展"
+    }
+  ]
+}

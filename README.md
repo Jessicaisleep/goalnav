@@ -3,8 +3,8 @@
 给长时程 AI agent 的 **GPS 导航仪**：锚定目标的 DAG 计划 + 绑定可校验证据的进度 + 离线单文件 HTML 视图。  
 （Goal-anchored DAG · evidence-bound progress · offline HTML view）
 
-> 当前状态：**v0.0.2，未发布 npm**（W4 再发）。W2 在 W1 闭环上补了事件流（observe / anchor / approve）、
-> 确定性重放、证据 re-check（`verify --rerun`）与本地实时视图（`serve`）。
+> 当前状态：**v0.0.3，未发布 npm**（W4 再发）。W3 加了方向判定：`check` 用 rules-v0 给出
+> advance / detour / drift / uncertain 四态，并附 10 题种子集评测与 B1 基线。
 
 ## 安装
 
@@ -38,6 +38,15 @@ node src/cli.js replay --at 5 --json                                          # 
 node src/cli.js verify --rerun --strict                                       # 重跑 test 证据，drift 退出 4
 ```
 
+方向判定与评测（W3）：
+
+```bash
+node src/cli.js check                       # 打印方向判定（要机器可读加 --json）
+node src/cli.js check --json --at 5 --window 10
+node src/cli.js check --strict              # 判 drift 时退出码 4
+pnpm run eval                               # 重建后的种子集评测，过不了硬门禁就退出 1
+```
+
 ## 命令
 
 | 命令 | 作用 |
@@ -51,11 +60,32 @@ node src/cli.js verify --rerun --strict                                       # 
 | `verify [--strict] [--rerun] [--timeout <ms>]` | 重新校验全部证据，写 `.goalnav/state.json`；`--strict` 有 drift 时退出码 4；`--rerun` 重跑 `test` 证据（不影响 state.json 的纯投影） |
 | `replay --at <n> [--json] [--now <iso>]` | 重放前 n+1 条事件后的状态（0-based，含第 n 条），不落盘 |
 | `serve [--port <n>] [--host <h>] [--now <iso>]` | 本地只读 HTTP 视图（默认 `127.0.0.1:3199`）；`GET /` 现场派生 HTML，`GET /version` 指纹；页面每 2s 轮询自动刷新 |
+| `check [--json] [--strict] [--at <n>] [--window <n>] [--now <iso>]` | 方向判定（rules-v0）：`advance` / `detour` / `drift` / `uncertain`；只读，不改事件流；`--strict` 判 drift 时退出码 4 |
 | `open [--out <path>] [--no-open] [--now <iso>]` | 生成并打开离线 HTML 视图（默认 `.goalnav/view.html`） |
 | `status [--json] [--now <iso>]` | 打印文／JSON 进度摘要、标准覆盖、告警 |
 | `plan validate` | 只校验计划不落盘 |
 
-**退出码**：`0` 成功 · `1` 一般错误/用法错误 · `2` 计划或证据非法 · `4` `verify --strict` 发现 drift（stale / off-plan 声明）。
+**退出码**：`0` 成功 · `1` 一般错误/用法错误 · `2` 计划或证据非法 · `4` `verify --strict` 发现 drift（stale / off-plan 声明），或 `check --strict` 判 drift。
+
+### 方向判定（rules-v0）
+
+`check` 只看 `--at` 前缀内的事件（默认最后一条）与窗口，不落盘、不写事件，同输入结果一致。规则按固定优先级：
+
+| 规则 | 触发 | 判定 |
+| --- | --- | --- |
+| R1 | `goal.json` 与最后一条人类 `goal.update` 的 sha256 不符 | `drift(goal_substitution)` |
+| R2 | 窗口内 claim 的 file 证据路径命中约束 `check: {kind:"forbidden_path", glob}` | `drift(constraint_violation)` |
+| R3 | 偏离主线：换计划（`plan.import` 版本递增）、off-plan 节点、非主路由 | 未见进展 → `detour(replan\|offplan)`；连续无进展 ≥ `N_stalled` → `drift(stalled)` |
+| R4 | 窗口内覆盖标准或完成节点数增加 | `advance(coverage)` |
+| R5 | 末尾连续 ≥ `N_unverified` 条无有效证据的 claim 且窗口无进展 | `drift(no_evidence_progress)` |
+| R6 | 当前 claim 证据为 `invalid` / `stale` | `uncertain(evidence_contradiction)` |
+| R7 | 其他 | `uncertain(insufficient)` |
+
+默认 `N_unverified=3`、`N_stalled=3`；每条 verdict 都带 `rule_ids` 与 `evidence_refs`。换计划后（replan）进展从新计划起算。
+
+**评测**：`evals/` 有 10 题 / 43 标注点种子集、标注指南与报告。[evals/report.md](evals/report.md) 记录实测：
+rules-v0 precision 100%（10/10）、recall 100%（10/10）、误停 0%（0/33）、uncertain 2.33%（1/43）；
+B1（字符三元组余弦，阈值 0.2）precision 20%、recall 60%、误停 72.73%（24/33）。样本小且非独立标注，不外推。
 
 ### 证据种类
 
@@ -83,7 +113,7 @@ node src/cli.js verify --rerun --strict                                       # 
 
 ## 设计原则（3 行）
 
-1. **目标不可篡改**：`goal.json` 是目标契约（statement / 成功标准 / 约束 / 预算），只读；改目标必须走显式流程（W3 判定器），不能悄悄改。
+1. **目标不可篡改**：`goal.json` 是目标契约（statement / 成功标准 / 约束 / 预算）；它被改动且与最后一条人类 `goal.update` 的哈希不符时，`check` 判 `drift(goal_substitution)`，不会悄悄放行。
 2. **进度必须绑定可校验证据**：没有证据的声明只能让节点进入 `active`，不会变成 `done`；证据失效会回退 `stale`。
 3. **一切派生可重算**：`events.jsonl` 是唯一事实来源；`state.json`、视图、判定与告警全部由事件 + 计划 + 目标重算得到。
 
@@ -91,14 +121,16 @@ node src/cli.js verify --rerun --strict                                       # 
 
 - [项目总体规划](项目总体规划.md)
 - [架构设计](架构设计.md)（含 ADR 索引在 [docs/ADR-001-stack.md](docs/ADR-001-stack.md)、[ADR-002-dag-events.md](docs/ADR-002-dag-events.md)、[ADR-003-evidence-bound.md](docs/ADR-003-evidence-bound.md)、[ADR-004-reuse.md](docs/ADR-004-reuse.md)）
-- [周计划](周计划.md) · [第一周任务](第一周任务.md) · [第二周任务](第二周任务.md) · [开发日志](docs/log.md)
+- [周计划](周计划.md) · [第一周任务](第一周任务.md) · [第二周任务](第二周任务.md) · [第三周任务](第三周任务.md) · [开发日志](docs/log.md) · [评测报告](evals/report.md)
 
 ## 开发
 
 ```bash
-node --test              # 单元 + 端到端（79 个用例）
+node --test              # 单元 + 端到端（99 个用例）
 node scripts/smoke.mjs   # 端到端冒烟：init → plan import → claim → verify → open
 node scripts/make-w2-fixture.mjs   # 重建 examples/w2-fixture（确定性）
+node evals/build-seed.mjs          # 重建 evals/tasks/T01..T10（确定性）
+node evals/run.mjs --check         # 种子集评测，硬门禁失败则退出 1
 ```
 
 demo 数据在 `examples/demo-cli-json/`（7 节点 DAG，`--json` 输出任务）。

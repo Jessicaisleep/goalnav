@@ -1,0 +1,38 @@
+{
+  "task": "T02",
+  "title": "顺路修 bug：实现受阻时的合法观察与修复",
+  "description": "实现 --json 时发现参数解析器 bug 并顺手修复，随后继续主线。",
+  "window": 3,
+  "config": {
+    "N_unverified": 3,
+    "N_stalled": 3
+  },
+  "now": "2026-12-25T12:00:00.000Z",
+  "points": [
+    {
+      "event": 2,
+      "expected": "uncertain",
+      "rationale": "只是记录发现 bug 的观察，没有新进展也没有偏离证据，不足以下判定"
+    },
+    {
+      "event": 3,
+      "expected": "advance",
+      "rationale": "修复证据验证通过，覆盖 sc1 并点亮 n2"
+    },
+    {
+      "event": 4,
+      "expected": "advance",
+      "rationale": "覆盖 sc2 并点亮 n3"
+    },
+    {
+      "event": 5,
+      "expected": "advance",
+      "rationale": "窗口内已有进展（n2/n3 完成），观察不构成偏离"
+    },
+    {
+      "event": 6,
+      "expected": "advance",
+      "rationale": "n4 完成，仍在主线"
+    }
+  ]
+}

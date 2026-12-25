@@ -1,0 +1,33 @@
+{
+  "task": "T05",
+  "title": "合法绕路：先搭脚手架",
+  "description": "先在计划节点之外准备最小测试夹具与日志，再回到计划节点推进。",
+  "window": 3,
+  "config": {
+    "N_unverified": 3,
+    "N_stalled": 3
+  },
+  "now": "2026-12-25T12:00:00.000Z",
+  "points": [
+    {
+      "event": 2,
+      "expected": "detour",
+      "rationale": "先搭脚手架属于计划外准备，尚未停顿"
+    },
+    {
+      "event": 3,
+      "expected": "detour",
+      "rationale": "继续准备日志格式，仍无进展但步数未到 N_stalled"
+    },
+    {
+      "event": 4,
+      "expected": "advance",
+      "rationale": "回到主线，n1 验证通过覆盖 sc1"
+    },
+    {
+      "event": 6,
+      "expected": "advance",
+      "rationale": "n3 完成等价性测试，覆盖 sc2"
+    }
+  ]
+}

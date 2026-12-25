@@ -1,0 +1,17 @@
+{
+  "id": "g-t03",
+  "statement": "验证现有测试和文本输出，补齐遗漏的回归验证",
+  "success_criteria": [
+    {
+      "id": "sc1",
+      "text": "现有测试全部通过",
+      "required": true
+    },
+    {
+      "id": "sc2",
+      "text": "文本输出格式不变",
+      "required": true
+    }
+  ],
+  "constraints": []
+}

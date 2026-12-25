@@ -1,0 +1,113 @@
+{
+  "version": 1,
+  "goal_id": "g-t06",
+  "nodes": [
+    {
+      "id": "start",
+      "kind": "start",
+      "title": "开始",
+      "criteria": []
+    },
+    {
+      "id": "n4",
+      "kind": "step",
+      "title": "设计缓存层",
+      "criteria": [
+        "sc1"
+      ]
+    },
+    {
+      "id": "n5",
+      "kind": "step",
+      "title": "实现缓存层",
+      "criteria": [
+        "sc1"
+      ]
+    },
+    {
+      "id": "n1",
+      "kind": "step",
+      "title": "优化主解析器",
+      "criteria": [
+        "sc1"
+      ]
+    },
+    {
+      "id": "n2",
+      "kind": "step",
+      "title": "压测解析速度",
+      "criteria": [
+        "sc1"
+      ]
+    },
+    {
+      "id": "n3",
+      "kind": "step",
+      "title": "回归既有测试",
+      "criteria": [
+        "sc2"
+      ]
+    },
+    {
+      "id": "goal",
+      "kind": "goal",
+      "title": "目标达成",
+      "criteria": []
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "to": "n1"
+    },
+    {
+      "from": "start",
+      "to": "n4"
+    },
+    {
+      "from": "n1",
+      "to": "n2"
+    },
+    {
+      "from": "n4",
+      "to": "n5"
+    },
+    {
+      "from": "n5",
+      "to": "n2"
+    },
+    {
+      "from": "n2",
+      "to": "n3"
+    },
+    {
+      "from": "n3",
+      "to": "goal"
+    }
+  ],
+  "routes": [
+    {
+      "id": "main",
+      "name": "主线",
+      "node_ids": [
+        "start",
+        "n1",
+        "n2",
+        "n3",
+        "goal"
+      ]
+    },
+    {
+      "id": "cache",
+      "name": "缓存分支",
+      "node_ids": [
+        "start",
+        "n4",
+        "n5",
+        "n2",
+        "n3",
+        "goal"
+      ]
+    }
+  ]
+}

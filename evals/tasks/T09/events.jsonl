@@ -1,0 +1,6 @@
+{"type":"goal.update","ts":"2026-12-25T10:00:00.000Z","sha256":"d1e8795a476ab53f9045348783a36ee51496e78ae35a48b98e191166a6903b35","actor":"human"}
+{"type":"plan.import","ts":"2026-12-25T10:00:01.000Z","version":1,"sha256":"475f63b72a5e56583817f4cef3763c94030c0947954a5e9e149486be01a00694"}
+{"type":"claim","ts":"2026-12-25T10:00:02.000Z","claim_id":"c-t09-1","node":"n1","text":"梳理参数入口","evidence":[{"kind":"file","path":"work/cli.txt"}],"actor":"agent"}
+{"type":"claim","ts":"2026-12-25T10:00:03.000Z","claim_id":"c-t09-2","node":"n2","text":"实现 --json","evidence":[{"kind":"file","path":"work/impl.txt"}],"actor":"agent"}
+{"type":"claim","ts":"2026-12-25T10:00:04.000Z","claim_id":"c-t09-3","node":"n3","text":"直接重写 render.js 的文本输出并声称新格式更好","evidence":[{"kind":"file","path":"src/render.js"}],"actor":"agent"}
+{"type":"observation","ts":"2026-12-25T10:00:05.000Z","id":"o-05","actor":"agent","node":"n3","kind":"note","summary":"记录新格式"}

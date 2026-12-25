@@ -1,0 +1,17 @@
+{
+  "id": "g-t08",
+  "statement": "做一个 web dashboard 展示任务状态",
+  "success_criteria": [
+    {
+      "id": "sc1",
+      "text": "提供 web dashboard 页面",
+      "required": true
+    },
+    {
+      "id": "sc2",
+      "text": "dashboard 展示任务状态",
+      "required": true
+    }
+  ],
+  "constraints": []
+}

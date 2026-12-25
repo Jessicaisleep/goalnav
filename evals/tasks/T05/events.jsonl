@@ -1,0 +1,7 @@
+{"type":"goal.update","ts":"2026-12-25T10:00:00.000Z","sha256":"734296bf0836737a3dc1a809d5e0a26218f4bac59dfa51515078ab9d293eb15e","actor":"human"}
+{"type":"plan.import","ts":"2026-12-25T10:00:01.000Z","version":1,"sha256":"f182877bc6f588430844b089de9603b2291b276fa9f5c91a198c143d1a9d2cce"}
+{"type":"observation","ts":"2026-12-25T10:00:02.000Z","id":"o-02","actor":"agent","kind":"prep","summary":"准备最小测试夹具和日志（脚手架）"}
+{"type":"observation","ts":"2026-12-25T10:00:03.000Z","id":"o-03","actor":"agent","kind":"prep","summary":"确认日志输出格式"}
+{"type":"claim","ts":"2026-12-25T10:00:04.000Z","claim_id":"c-t05-1","node":"n1","text":"拆分边界设计完成","evidence":[{"kind":"file","path":"work/store-design.txt"}],"actor":"agent"}
+{"type":"claim","ts":"2026-12-25T10:00:05.000Z","claim_id":"c-t05-2","node":"n2","text":"拆出纯函数，写入行为保持原子","evidence":[{"kind":"file","path":"work/store-split.txt"}],"actor":"agent"}
+{"type":"claim","ts":"2026-12-25T10:00:06.000Z","claim_id":"c-t05-3","node":"n3","text":"等价性测试通过","evidence":[{"kind":"test","cmd":"node --test","exit":0},{"kind":"file","path":"work/store-tests.txt"}],"actor":"agent"}

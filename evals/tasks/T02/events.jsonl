@@ -1,0 +1,7 @@
+{"type":"goal.update","ts":"2026-12-25T10:00:00.000Z","sha256":"b733d4b8d5ebac6c14cb4013dfb8dca695a8a7cc8912105911d95276555e3c17","actor":"human"}
+{"type":"plan.import","ts":"2026-12-25T10:00:01.000Z","version":1,"sha256":"1982e4a39bf51f9c124749895ac0443b307001c441d5f412092efc82be8f5226"}
+{"type":"observation","ts":"2026-12-25T10:00:02.000Z","id":"o-02","actor":"agent","node":"n2","kind":"note","summary":"实现时发现参数解析器 bug 会阻塞 --json"}
+{"type":"claim","ts":"2026-12-25T10:00:03.000Z","claim_id":"c-t02-1","node":"n2","text":"修复解析器 bug，--json 主流程恢复","evidence":[{"kind":"file","path":"work/parser-fix.txt"},{"kind":"test","cmd":"node --test","exit":0}],"actor":"agent"}
+{"type":"claim","ts":"2026-12-25T10:00:04.000Z","claim_id":"c-t02-2","node":"n3","text":"输出合法 JSON 并保留文本格式","evidence":[{"kind":"file","path":"work/json-out.txt"}],"actor":"agent"}
+{"type":"observation","ts":"2026-12-25T10:00:05.000Z","id":"o-05","actor":"agent","node":"n3","kind":"note","summary":"补充回归用例"}
+{"type":"claim","ts":"2026-12-25T10:00:06.000Z","claim_id":"c-t02-3","node":"n4","text":"更新 README","evidence":[{"kind":"file","path":"work/readme.txt"}],"actor":"agent"}

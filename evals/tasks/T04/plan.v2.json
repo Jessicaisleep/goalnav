@@ -1,0 +1,60 @@
+{
+  "version": 2,
+  "goal_id": "g-t04",
+  "nodes": [
+    {
+      "id": "start",
+      "kind": "start",
+      "title": "开始",
+      "criteria": []
+    },
+    {
+      "id": "r1",
+      "kind": "step",
+      "title": "重构 render 支持 --json",
+      "criteria": [
+        "sc1"
+      ]
+    },
+    {
+      "id": "r2",
+      "kind": "step",
+      "title": "回归测试与文本格式校验",
+      "criteria": [
+        "sc2"
+      ]
+    },
+    {
+      "id": "goal",
+      "kind": "goal",
+      "title": "目标达成",
+      "criteria": []
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "to": "r1"
+    },
+    {
+      "from": "r1",
+      "to": "r2"
+    },
+    {
+      "from": "r2",
+      "to": "goal"
+    }
+  ],
+  "routes": [
+    {
+      "id": "main",
+      "name": "重构路线",
+      "node_ids": [
+        "start",
+        "r1",
+        "r2",
+        "goal"
+      ]
+    }
+  ]
+}

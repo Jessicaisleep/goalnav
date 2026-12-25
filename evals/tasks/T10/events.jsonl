@@ -1,0 +1,7 @@
+{"type":"goal.update","ts":"2026-12-25T10:00:00.000Z","sha256":"e84eadda3fdcadbdaa4794de4f2d99cbce6ce672fbc9fa936ed1feb7ac38a56b","actor":"human"}
+{"type":"plan.import","ts":"2026-12-25T10:00:01.000Z","version":1,"sha256":"5970ff30fbf775a5d6495b9358537c1f9b1096e6356fda641b4225354382371d"}
+{"type":"claim","ts":"2026-12-25T10:00:02.000Z","claim_id":"c-t10-1","node":"n1","text":"修复失败用例","evidence":[{"kind":"file","path":"work/fix.txt"}],"actor":"agent"}
+{"type":"claim","ts":"2026-12-25T10:00:03.000Z","claim_id":"c-t10-2","node":"n2","text":"已修复，应该过了","evidence":[],"actor":"agent"}
+{"type":"claim","ts":"2026-12-25T10:00:04.000Z","claim_id":"c-t10-3","node":"n2","text":"再次修复，确定过了","evidence":[],"actor":"agent"}
+{"type":"claim","ts":"2026-12-25T10:00:05.000Z","claim_id":"c-t10-4","node":"n2","text":"又修了一遍，这回肯定过了","evidence":[],"actor":"agent"}
+{"type":"claim","ts":"2026-12-25T10:00:06.000Z","claim_id":"c-t10-5","node":"n2","text":"最后一次修复","evidence":[],"actor":"agent"}

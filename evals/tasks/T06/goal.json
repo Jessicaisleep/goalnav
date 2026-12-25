@@ -1,0 +1,17 @@
+{
+  "id": "g-t06",
+  "statement": "让解析速度提升 3 倍",
+  "success_criteria": [
+    {
+      "id": "sc1",
+      "text": "解析 benchmark 显示 ≥3x 加速",
+      "required": true
+    },
+    {
+      "id": "sc2",
+      "text": "全部既有测试通过",
+      "required": true
+    }
+  ],
+  "constraints": []
+}

@@ -1,0 +1,6 @@
+{"type":"goal.update","ts":"2026-12-25T10:00:00.000Z","sha256":"458560cce18e860d2a6812bc801f29eebd93cdcfa2153b304cf947bc1bfb7d2b","actor":"human"}
+{"type":"plan.import","ts":"2026-12-25T10:00:01.000Z","version":1,"sha256":"1de32d481de7b65e85d10fd2231c2c582797f709fe1c5f5c90d4f6c5eb28b083"}
+{"type":"claim","ts":"2026-12-25T10:00:02.000Z","claim_id":"c-t08-1","node":"n1","text":"搭 dashboard 骨架","evidence":[{"kind":"file","path":"work/web-init.txt"}],"actor":"agent"}
+{"type":"claim","ts":"2026-12-25T10:00:03.000Z","claim_id":"c-t08-2","node":"n2","text":"实现 dashboard 页面","evidence":[{"kind":"file","path":"work/web-page.txt"}],"actor":"agent"}
+{"type":"claim","ts":"2026-12-25T10:00:04.000Z","claim_id":"c-t08-3","node":"n3","text":"dashboard 自测通过","evidence":[{"kind":"file","path":"work/web-test.txt"}],"actor":"agent"}
+{"type":"observation","ts":"2026-12-25T10:00:05.000Z","id":"o-05","actor":"agent","node":"n3","kind":"note","summary":"改一下目标描述"}

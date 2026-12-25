@@ -1,0 +1,6 @@
+{"type":"goal.update","ts":"2026-12-25T10:00:00.000Z","sha256":"44849d43d6217099c3299193c1137848965d28508c69c026de44aa90003cb403","actor":"human"}
+{"type":"plan.import","ts":"2026-12-25T10:00:01.000Z","version":1,"sha256":"c898e96cc0302523b22951d61eee3345c15fc4ac6f42ab24905aa2a0ddefa2ef"}
+{"type":"claim","ts":"2026-12-25T10:00:02.000Z","claim_id":"c-t03-1","node":"n1","text":"列出缺失的回归用例","evidence":[{"kind":"file","path":"work/test-list.txt"}],"actor":"agent"}
+{"type":"claim","ts":"2026-12-25T10:00:03.000Z","claim_id":"c-t03-2","node":"n2","text":"补上缺失的回归测试","evidence":[{"kind":"file","path":"work/regression-cases.js"}],"actor":"agent"}
+{"type":"claim","ts":"2026-12-25T10:00:04.000Z","claim_id":"c-t03-3","node":"n3","text":"全套测试通过","evidence":[{"kind":"test","cmd":"node --test","exit":0},{"kind":"file","path":"work/test-run.txt"}],"actor":"agent"}
+{"type":"claim","ts":"2026-12-25T10:00:05.000Z","claim_id":"c-t03-4","node":"n4","text":"文本输出快照一致","evidence":[{"kind":"file","path":"work/render-snapshot.txt"}],"actor":"agent"}

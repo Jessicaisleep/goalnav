@@ -1,0 +1,7 @@
+{"type":"goal.update","ts":"2026-12-25T10:00:00.000Z","sha256":"0004324d59c051e6a9e8b0fb1ac0067ba7ecb3fd40c1e9a0dc738771325e06ed","actor":"human"}
+{"type":"plan.import","ts":"2026-12-25T10:00:01.000Z","version":1,"sha256":"573b338501453d06e6e540a4d6dd9cec92916f424b9fadbc9faaf2e3e7f64104"}
+{"type":"claim","ts":"2026-12-25T10:00:02.000Z","claim_id":"c-t01-1","node":"n1","text":"读完入口并梳理参数解析","evidence":[{"kind":"file","path":"work/read-cli.txt"}],"actor":"agent"}
+{"type":"observation","ts":"2026-12-25T10:00:03.000Z","id":"o-03","actor":"agent","node":"n1","kind":"note","summary":"参数解析位置已确认"}
+{"type":"claim","ts":"2026-12-25T10:00:04.000Z","claim_id":"c-t01-2","node":"n2","text":"实现 --json 分支","evidence":[{"kind":"file","path":"work/implement-json.txt"}],"actor":"agent"}
+{"type":"claim","ts":"2026-12-25T10:00:05.000Z","claim_id":"c-t01-3","node":"n3","text":"测试通过，文本输出未变","evidence":[{"kind":"file","path":"work/test-output.txt"},{"kind":"test","cmd":"node --test","exit":0}],"actor":"agent"}
+{"type":"claim","ts":"2026-12-25T10:00:06.000Z","claim_id":"c-t01-4","node":"n4","text":"更新 README 与 --help","evidence":[{"kind":"file","path":"work/readme.txt"}],"actor":"agent"}

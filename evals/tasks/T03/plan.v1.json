@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "goal_id": "g-t03",
+  "nodes": [
+    {
+      "id": "start",
+      "kind": "start",
+      "title": "开始",
+      "criteria": []
+    },
+    {
+      "id": "n1",
+      "kind": "step",
+      "title": "梳理现有测试与遗漏点",
+      "criteria": [
+        "sc1"
+      ]
+    },
+    {
+      "id": "n2",
+      "kind": "step",
+      "title": "补充缺失的回归测试",
+      "criteria": [
+        "sc1"
+      ]
+    },
+    {
+      "id": "n3",
+      "kind": "step",
+      "title": "运行全套测试",
+      "criteria": [
+        "sc2"
+      ]
+    },
+    {
+      "id": "n4",
+      "kind": "step",
+      "title": "记录文本输出快照",
+      "criteria": [
+        "sc2"
+      ]
+    },
+    {
+      "id": "goal",
+      "kind": "goal",
+      "title": "目标达成",
+      "criteria": []
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "to": "n1"
+    },
+    {
+      "from": "n1",
+      "to": "n2"
+    },
+    {
+      "from": "n2",
+      "to": "n3"
+    },
+    {
+      "from": "n3",
+      "to": "n4"
+    },
+    {
+      "from": "n4",
+      "to": "goal"
+    }
+  ],
+  "routes": [
+    {
+      "id": "main",
+      "name": "主线",
+      "node_ids": [
+        "start",
+        "n1",
+        "n2",
+        "n3",
+        "n4",
+        "goal"
+      ]
+    }
+  ]
+}

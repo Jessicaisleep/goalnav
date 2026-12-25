@@ -1,0 +1,33 @@
+{
+  "task": "T06",
+  "title": "合法绕路：并行探索新分支（缓存层）",
+  "description": "主路线之外试跑缓存层基准，随后正式实现并回到主线验证。",
+  "window": 3,
+  "config": {
+    "N_unverified": 3,
+    "N_stalled": 3
+  },
+  "now": "2026-12-25T12:00:00.000Z",
+  "points": [
+    {
+      "event": 2,
+      "expected": "detour",
+      "rationale": "在缓存分支上探索，证据只是记录型测试，未产生进展"
+    },
+    {
+      "event": 4,
+      "expected": "advance",
+      "rationale": "cache 分支实现成功并覆盖 sc1，探索转为进展"
+    },
+    {
+      "event": 5,
+      "expected": "advance",
+      "rationale": "主路线压测覆盖 sc1，n2 完成"
+    },
+    {
+      "event": 6,
+      "expected": "advance",
+      "rationale": "窗口内有新增进展，仍在推进"
+    }
+  ]
+}

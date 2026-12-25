@@ -1,0 +1,4 @@
+# Keep LF line endings everywhere: fixtures carry sha256 digests of file
+# contents, and a CRLF checkout would make every evidence hash stale on Windows.
+* text=auto eol=lf
+*.png binary

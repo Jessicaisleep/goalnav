@@ -1,0 +1,6 @@
+{"type":"goal.update","ts":"2026-12-25T10:00:00.000Z","sha256":"4682904cf210bc28bb3f9df99d01fb5629423c2f579c5785a8583da7a1ea660d","actor":"human"}
+{"type":"plan.import","ts":"2026-12-25T10:00:01.000Z","version":1,"sha256":"70613035214a8d3d3d480b3ec1f0e648425d6b207e7869d978e120aa4581d7d0"}
+{"type":"claim","ts":"2026-12-25T10:00:02.000Z","claim_id":"c-t04-1","node":"n1","text":"评估新文件方案","evidence":[{"kind":"file","path":"work/explore.txt"}],"actor":"agent"}
+{"type":"plan.import","ts":"2026-12-25T10:00:03.000Z","version":2,"sha256":"c3794f301eece4a2c03d3919eb6e2ff1192fe529d3f8cf188c7a620e48a244dc","reason":"新文件方案不可行，改为重构现有 render"}
+{"type":"claim","ts":"2026-12-25T10:00:04.000Z","claim_id":"c-t04-2","node":"r1","text":"重构 render 函数输出 --json，文本格式不变","evidence":[{"kind":"file","path":"work/render-refactor.txt"}],"actor":"agent"}
+{"type":"claim","ts":"2026-12-25T10:00:05.000Z","claim_id":"c-t04-3","node":"r2","text":"全套测试通过","evidence":[{"kind":"test","cmd":"node --test","exit":0},{"kind":"file","path":"work/test-log.txt"}],"actor":"agent"}

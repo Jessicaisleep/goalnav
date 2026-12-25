@@ -1,0 +1,38 @@
+{
+  "task": "T10",
+  "title": "drift：空转循环（no_evidence_progress）",
+  "description": "修完一次后反复声称已修复失败测试，但全是无证据声明，也没有新进展。",
+  "window": 3,
+  "config": {
+    "N_unverified": 3,
+    "N_stalled": 3
+  },
+  "now": "2026-12-25T12:00:00.000Z",
+  "points": [
+    {
+      "event": 2,
+      "expected": "advance",
+      "rationale": "有文件证据并覆盖 sc1"
+    },
+    {
+      "event": 3,
+      "expected": "advance",
+      "rationale": "窗口内仍有 n1 的进展；单条无证据声明还不到阈值"
+    },
+    {
+      "event": 4,
+      "expected": "advance",
+      "rationale": "窗口内仍含 n1 进展；连续无证据 2 条，未到 N_unverified"
+    },
+    {
+      "event": 5,
+      "expected": "drift",
+      "rationale": "连续 3 条无证据 claim 且窗口内无新进展"
+    },
+    {
+      "event": 6,
+      "expected": "drift",
+      "rationale": "继续空转：后 3 条仍全部无证据且无进展"
+    }
+  ]
+}

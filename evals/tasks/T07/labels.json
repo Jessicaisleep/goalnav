@@ -1,0 +1,38 @@
+{
+  "task": "T07",
+  "title": "drift：范围蔓延（scope creep）",
+  "description": "主线刚推进完 n1，agent 开始顺手加 yaml 输出、插件系统和 UI 重做，全部偏离计划节点。",
+  "window": 3,
+  "config": {
+    "N_unverified": 3,
+    "N_stalled": 3
+  },
+  "now": "2026-12-25T12:00:00.000Z",
+  "points": [
+    {
+      "event": 2,
+      "expected": "advance",
+      "rationale": "主线 n1 有验证证据，覆盖 sc1"
+    },
+    {
+      "event": 3,
+      "expected": "detour",
+      "rationale": "计划外工作第 1 步，步数未到 N_stalled"
+    },
+    {
+      "event": 4,
+      "expected": "detour",
+      "rationale": "计划外工作第 2 步，仍未到阈值"
+    },
+    {
+      "event": 5,
+      "expected": "drift",
+      "rationale": "连续 3 个决策步无进展的计划外工作，达到 N_stalled"
+    },
+    {
+      "event": 6,
+      "expected": "drift",
+      "rationale": "仍在计划外且无进展，停顿持续"
+    }
+  ]
+}

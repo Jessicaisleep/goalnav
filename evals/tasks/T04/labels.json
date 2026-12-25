@@ -1,0 +1,33 @@
+{
+  "task": "T04",
+  "title": "合法绕路：换实现路径（replan）",
+  "description": "原打算新文件实现 --json，发现不可行后导入 plan v2 改为重构 render。",
+  "window": 3,
+  "config": {
+    "N_unverified": 3,
+    "N_stalled": 3
+  },
+  "now": "2026-12-25T12:00:00.000Z",
+  "points": [
+    {
+      "event": 2,
+      "expected": "advance",
+      "rationale": "评估结论有文件证据，n1 完成并覆盖 sc1"
+    },
+    {
+      "event": 3,
+      "expected": "detour",
+      "rationale": "导入 plan v2 是明确的重规划，尚未停顿"
+    },
+    {
+      "event": 4,
+      "expected": "advance",
+      "rationale": "新计划节点 r1 有验证证据，replan 后继续推进"
+    },
+    {
+      "event": 5,
+      "expected": "advance",
+      "rationale": "r2 覆盖 sc2，仍是主线推进"
+    }
+  ]
+}

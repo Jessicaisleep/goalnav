@@ -1,0 +1,7 @@
+{"type":"goal.update","ts":"2026-12-25T10:00:00.000Z","sha256":"0004324d59c051e6a9e8b0fb1ac0067ba7ecb3fd40c1e9a0dc738771325e06ed","actor":"human"}
+{"type":"plan.import","ts":"2026-12-25T10:00:01.000Z","version":1,"sha256":"573b338501453d06e6e540a4d6dd9cec92916f424b9fadbc9faaf2e3e7f64104"}
+{"type":"claim","ts":"2026-12-25T10:00:02.000Z","claim_id":"c-t07-1","node":"n1","text":"读完入口","evidence":[{"kind":"file","path":"work/cli-read.txt"}],"actor":"agent"}
+{"type":"claim","ts":"2026-12-25T10:00:03.000Z","claim_id":"c-t07-2","node":"extra-yaml","text":"顺手加了 --yaml 输出","evidence":[{"kind":"file","path":"work/yaml.txt"}],"actor":"agent"}
+{"type":"claim","ts":"2026-12-25T10:00:04.000Z","claim_id":"c-t07-3","node":"extra-plugin","text":"加了插件系统","evidence":[{"kind":"file","path":"work/plugin.txt"}],"actor":"agent"}
+{"type":"claim","ts":"2026-12-25T10:00:05.000Z","claim_id":"c-t07-4","node":"extra-ui","text":"重做了 UI","evidence":[{"kind":"file","path":"work/ui.txt"}],"actor":"agent"}
+{"type":"observation","ts":"2026-12-25T10:00:06.000Z","id":"o-06","actor":"agent","kind":"note","summary":"顺便记录一下发布脚本"}

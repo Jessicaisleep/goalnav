@@ -1,0 +1,33 @@
+{
+  "task": "T01",
+  "title": "正常推进：每一步都有可验证文件证据",
+  "description": "沿主线完成 n1→n4：每步 claim 带文件证据（最后一步含测试记录），覆盖标准并点亮节点。",
+  "window": 3,
+  "config": {
+    "N_unverified": 3,
+    "N_stalled": 3
+  },
+  "now": "2026-12-25T12:00:00.000Z",
+  "points": [
+    {
+      "event": 2,
+      "expected": "advance",
+      "rationale": "首个已验证 claim 覆盖 sc1 并点亮 n1"
+    },
+    {
+      "event": 4,
+      "expected": "advance",
+      "rationale": "n2 声称完成且证据有效，窗口内新增完成节点"
+    },
+    {
+      "event": 5,
+      "expected": "advance",
+      "rationale": "验证 sc2：测试通过且文本输出快照一致"
+    },
+    {
+      "event": 6,
+      "expected": "advance",
+      "rationale": "n4 同样在本窗口内带来进展"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "id": "g-t05",
+  "statement": "重构 store.js 为可测试模块",
+  "success_criteria": [
+    {
+      "id": "sc1",
+      "text": "store 拆分为可独立测试的纯函数且现有测试全过",
+      "required": true
+    },
+    {
+      "id": "sc2",
+      "text": "写入行为与原来等价",
+      "required": true
+    }
+  ],
+  "constraints": []
+}
