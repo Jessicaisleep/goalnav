@@ -27,13 +27,15 @@ async function connect(cwd) {
   return { client, transport };
 }
 
-test('MCP server lists the six GoalNav tools and runs the full workflow over stdio', async () => {
+test('MCP server lists the GoalNav tools and runs the full workflow over stdio', async () => {
   const cwd = mkdtempSync(path.join(tmpdir(), 'goalnav-mcp-'));
   const { client, transport } = await connect(cwd);
   try {
     const listed = await client.listTools();
     const names = listed.tools.map((t) => t.name).sort();
     assert.deepEqual(names, [
+      'goalnav_accept',
+      'goalnav_approve',
       'goalnav_calibrate',
       'goalnav_claim',
       'goalnav_init',
@@ -74,6 +76,19 @@ test('MCP server lists the six GoalNav tools and runs the full workflow over std
     assert.deepEqual(next1.next.map((n) => n.id), ['n1']);
     assert.match(next1.hint, /n1/);
 
+    const blocked = await client.callTool({
+      name: 'goalnav_claim',
+      arguments: { node: 'n1', text: 'before approval' },
+    });
+    assert.equal(blocked.isError, true);
+    assert.match(blocked.content[0].text, /APPROVAL_REQUIRED/);
+
+    const approved = parseResult(await client.callTool({ name: 'goalnav_approve', arguments: {} }));
+    assert.equal(approved.version, 1);
+    assert.equal(approved.already, false);
+    assert.equal(approved.state.plan_approved, true);
+    assert.equal(approved.state.approval.approved_version, 1);
+
     writeFileSync(path.join(cwd, 'feature.js'), 'export const ok = true;\n', 'utf8');
     const claim1 = parseResult(
       await client.callTool({
@@ -100,6 +115,12 @@ test('MCP server lists the six GoalNav tools and runs the full workflow over std
       }),
     );
     assert.equal(claim2.nodeStatus, 'done');
+
+    const accepted = parseResult(
+      await client.callTool({ name: 'goalnav_accept', arguments: { node: 'n2', passed: true, note: 'tests look right' } }),
+    );
+    assert.equal(accepted.check.passed, true);
+    assert.equal(accepted.acceptance.status, 'passed');
 
     const status = parseResult(await client.callTool({ name: 'goalnav_status', arguments: {} }));
     assert.equal(status.progress.percent, 100);

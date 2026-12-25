@@ -1,0 +1,108 @@
+{
+  "repo": "Jessicaisleep/goalnav",
+  "synced_at": "2026-12-25T12:55:59.879Z",
+  "issues": {
+    "baseline": {
+      "number": 1,
+      "id": 7271073454,
+      "title": "[v0.4.0] W1–W8 基线（v0.3.0）归档核对",
+      "url": "https://github.com/Jessicaisleep/goalnav/issues/1"
+    },
+    "stage-criteria": {
+      "number": 2,
+      "id": 7271074236,
+      "title": "[v0.4.0] 阶段验收标准归属：每阶段 criteria、goal 汇总与审批阻断项",
+      "url": "https://github.com/Jessicaisleep/goalnav/issues/2"
+    },
+    "approval-gate": {
+      "number": 3,
+      "id": 7271074666,
+      "title": "[v0.4.0] 审批门禁 + acceptance 事件 + 失败倒查（CLI/MCP/DSH）",
+      "url": "https://github.com/Jessicaisleep/goalnav/issues/3"
+    },
+    "dsh-ui": {
+      "number": 4,
+      "id": 7271075477,
+      "title": "[v0.4.0] DSH 右侧栏拓扑编辑器实测验收（审批/验收/倒查展示）",
+      "url": "https://github.com/Jessicaisleep/goalnav/issues/4"
+    },
+    "github-graph": {
+      "number": 5,
+      "id": 7271076086,
+      "title": "[v0.4.0] GitHub Issues 任务拆解 + sub-issues/blocked_by + Mermaid 拓扑同步",
+      "url": "https://github.com/Jessicaisleep/goalnav/issues/5"
+    },
+    "team": {
+      "number": 6,
+      "id": 7271077025,
+      "title": "[v0.4.0] 多子智能体团队拓扑可视化（当前节点/状态）",
+      "url": "https://github.com/Jessicaisleep/goalnav/issues/6"
+    },
+    "fish": {
+      "number": 7,
+      "id": 7271077588,
+      "title": "[v0.4.0] 大肥鱼 Q 版进度小人沿拓扑爬行（可关闭）",
+      "url": "https://github.com/Jessicaisleep/goalnav/issues/7"
+    },
+    "tests": {
+      "number": 8,
+      "id": 7271078230,
+      "title": "[v0.4.0] 补 DSH 审批/验收路由与 GH 同步测试 + 全量回归",
+      "url": "https://github.com/Jessicaisleep/goalnav/issues/8"
+    },
+    "docs-release": {
+      "number": 9,
+      "id": 7271078873,
+      "title": "[v0.4.0] 文档、git 提交、v0.4.0 发布（npm + GitHub tag/release）",
+      "url": "https://github.com/Jessicaisleep/goalnav/issues/9"
+    },
+    "goal": {
+      "number": 10,
+      "id": 7271089207,
+      "title": "[v0.4.0] GoalNav v0.4.0",
+      "url": "https://github.com/Jessicaisleep/goalnav/issues/10"
+    }
+  },
+  "dependencies": [
+    {
+      "from": "baseline",
+      "to": "stage-criteria"
+    },
+    {
+      "from": "stage-criteria",
+      "to": "approval-gate"
+    },
+    {
+      "from": "approval-gate",
+      "to": "dsh-ui"
+    },
+    {
+      "from": "approval-gate",
+      "to": "tests"
+    },
+    {
+      "from": "dsh-ui",
+      "to": "tests"
+    },
+    {
+      "from": "github-graph",
+      "to": "team"
+    },
+    {
+      "from": "team",
+      "to": "fish"
+    },
+    {
+      "from": "tests",
+      "to": "docs-release"
+    },
+    {
+      "from": "fish",
+      "to": "docs-release"
+    },
+    {
+      "from": "docs-release",
+      "to": "goal"
+    }
+  ]
+}

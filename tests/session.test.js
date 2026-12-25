@@ -8,6 +8,7 @@ import {
   SessionError,
   appendClaim,
   appendObservation,
+  approvePlan,
   buildSummary,
   computeNext,
   initProject,
@@ -114,6 +115,7 @@ test('submitPlan rejects cyclic plans with a VALIDATION error', () => {
 test('appendClaim snapshots file evidence, lights the node and advances next', () => {
   const cwd = tempDir('goalnav-sess-claim-');
   initProject({ cwd, goal: GOAL, plan: PLAN });
+  approvePlan({ cwd });
   writeFileSync(path.join(cwd, 'feature.js'), 'export const ok = true;\n', 'utf8');
   const before = buildSummary({ cwd });
   assert.deepEqual(before.next.map((n) => n.id), ['n1']);
@@ -137,6 +139,7 @@ test('appendClaim snapshots file evidence, lights the node and advances next', (
 test('appendClaim rejects unknown nodes, unknown routes and bad evidence', () => {
   const cwd = tempDir('goalnav-sess-badclaim-');
   initProject({ cwd, goal: GOAL, plan: PLAN });
+  approvePlan({ cwd });
   assert.throws(
     () => appendClaim({ cwd, node: 'ghost', text: 'x' }),
     (err) => err instanceof SessionError && err.code === 'VALIDATION' && /unknown node "ghost"/.test(err.message),
@@ -154,6 +157,7 @@ test('appendClaim rejects unknown nodes, unknown routes and bad evidence', () =>
 test('appendClaim resolves git refs to full shas and rejects bad refs', () => {
   const cwd = tempDir('goalnav-sess-git-');
   initProject({ cwd, goal: GOAL, plan: PLAN });
+  approvePlan({ cwd });
   writeFileSync(path.join(cwd, 'a.txt'), 'hello\n', 'utf8');
   git(cwd, 'init');
   git(cwd, 'add', 'a.txt');

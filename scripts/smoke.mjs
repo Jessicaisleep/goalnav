@@ -32,6 +32,7 @@ writeFileSync(path.join(project, 'src', 'cli.js'), "console.log('placeholder cli
 
 run(['init', '--file', GOAL_FILE, '--now', '2026-12-25T10:00:00.000Z'], project);
 run(['plan', 'import', PLAN_FILE], project);
+run(['approve', '--version', '1', '--now', '2026-12-25T10:00:30.000Z'], project);
 run(
   [
     'claim', '--node', 'n1', '--text', '读了 src/cli.js',

@@ -39,6 +39,7 @@ function cli(args, cwd) {
 function initDemo(cwd) {
   assert.equal(cli(['init', '--file', GOAL, '--now', NOW], cwd).status, 0);
   assert.equal(cli(['plan', 'import', PLAN], cwd).status, 0);
+  assert.equal(cli(['approve', '--now', NOW], cwd).status, 0);
 }
 
 const goal = {
@@ -56,7 +57,7 @@ const plan = {
   nodes: [
     { id: 'start', kind: 'start', title: 'Start', criteria: [] },
     { id: 'n1', kind: 'step', title: 'One', criteria: ['sc1'] },
-    { id: 'n2', kind: 'step', title: 'Two', criteria: [] },
+    { id: 'n2', kind: 'step', title: 'Two', criteria: ['sc2'] },
     { id: 'goal', kind: 'goal', title: 'Goal', criteria: [] },
   ],
   edges: [
@@ -224,9 +225,9 @@ test('CLI observe: known node wakes up, unknown node is off-plan, events are val
   assert.equal(off.status, 0, off.stderr);
   assert.match(off.stdout, /off-plan/);
   const events = readEvents(path.join(cwd, '.goalnav'));
-  assert.deepEqual(events.map((e) => e.type), ['goal.update', 'plan.import', 'observation', 'observation']);
-  assert.equal(events[2].kind, 'reading');
-  assert.equal(events[2].summary, '读入口文件');
+  assert.deepEqual(events.map((e) => e.type), ['goal.update', 'plan.import', 'plan.approve', 'observation', 'observation']);
+  assert.equal(events[3].kind, 'reading');
+  assert.equal(events[3].summary, '读入口文件');
   const state = JSON.parse(cli(['status', '--json', '--now', NOW], cwd).stdout);
   assert.equal(state.nodes.n1, 'active');
   assert.equal(state.offplan_counts.observation, 1);
@@ -277,7 +278,8 @@ test('CLI anchor: normalizes HEAD to a full sha and rejects unknown commits', ()
 
 test('CLI approve: records a human approval bound to the imported plan sha and is idempotent', () => {
   const cwd = tempProject();
-  initDemo(cwd);
+  assert.equal(cli(['init', '--file', GOAL, '--now', NOW], cwd).status, 0);
+  assert.equal(cli(['plan', 'import', PLAN], cwd).status, 0);
   const res = cli(['approve', '--now', NOW], cwd);
   assert.equal(res.status, 0, res.stderr);
   assert.match(res.stdout, /approved plan v1/);
@@ -384,14 +386,14 @@ test('replay: uses the plan version imported in the prefix and rejects bad index
   writeFileSync(path.join(cwd, 'plan2.json'), `${JSON.stringify(plan2, null, 2)}\n`);
   assert.equal(cli(['plan', 'import', 'plan2.json'], cwd).status, 0);
   const events = readEvents(path.join(cwd, '.goalnav'));
-  assert.equal(events.length, 4);
-  const atClaim = JSON.parse(cli(['replay', '--at', '2', '--json', '--now', NOW], cwd).stdout);
+  assert.equal(events.length, 5);
+  const atClaim = JSON.parse(cli(['replay', '--at', '3', '--json', '--now', NOW], cwd).stdout);
   assert.equal(atClaim.plan_version, 1);
   const v1Title = JSON.parse(readFileSync(PLAN, 'utf8')).nodes[1].title;
   assert.equal(atClaim.plan.nodes[1].title, v1Title);
   assert.match(atClaim.plan.nodes[1].title, /^读代码/);
   assert.notEqual(atClaim.plan.nodes[1].title, '读代码（修订）');
-  const latest = JSON.parse(cli(['replay', '--at', '3', '--json', '--now', NOW], cwd).stdout);
+  const latest = JSON.parse(cli(['replay', '--at', '4', '--json', '--now', NOW], cwd).stdout);
   assert.equal(latest.plan_version, 2);
   assert.equal(cli(['replay', '--at', '99'], cwd).status, 1);
   assert.equal(cli(['replay', '--at', '-1'], cwd).status, 1);

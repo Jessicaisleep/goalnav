@@ -1,4 +1,5 @@
 node_modules/
 .goalnav/
+.tools/
 *.log
 .DS_Store

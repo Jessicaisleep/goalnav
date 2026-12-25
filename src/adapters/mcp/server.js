@@ -6,10 +6,12 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import {
   SessionError,
+  appendAcceptance,
   appendClaim,
   appendObservation,
   appendOutcome,
   appendPrediction,
+  approvePlan,
   buildSummary,
   calibrate,
   initProject,
@@ -222,6 +224,7 @@ export function createGoalnavServer({ defaultRoot } = {}) {
         note: z.string().optional(),
         id: z.string().optional(),
         actor: z.enum(['agent', 'human', 'system']).optional(),
+        member: z.string().min(1).max(64).optional().describe('Optional team member id (e.g. subagent name) shown in the team view.'),
         root: rootArg,
       },
     },
@@ -267,6 +270,60 @@ export function createGoalnavServer({ defaultRoot } = {}) {
   );
 
   server.registerTool(
+    'goalnav_approve',
+    {
+      title: 'Put a plan up for review and approve it',
+      description:
+        'Approve a plan version (defaults to the latest) with a human decision. Plans need acceptance criteria on every stage node first — submit a new plan version fixing readiness blockers before approving. Recorded as plan.approve {version, sha256, actor:"human"}; claims are refused until the latest plan has a valid approval.',
+      inputSchema: {
+        version: z.number().int().positive().optional().describe('Plan version to approve; defaults to latest.'),
+        id: z.string().optional(),
+        root: rootArg,
+      },
+    },
+    guard(async (args) => {
+      const { root, cwd } = resolveArgs(args);
+      return approvePlan({ cwd, root, version: args.version, id: args.id });
+    }),
+  );
+
+  server.registerTool(
+    'goalnav_accept',
+    {
+      title: 'Record a stage acceptance check',
+      description:
+        'Record an acceptance check for a stage: {node, criterion?, passed, cmd?, note?, evidence?}. Omitting criterion applies the check to every criterion of the node. A failed check marks the node (and its acceptance) failed and returns a traceback chain from the failed node back toward the root-cause ancestor, with a re-climb path.',
+      inputSchema: {
+        node: z.string().min(1).describe('Stage node id.'),
+        criterion: z.string().optional().describe('Criterion id to check; omit for all criteria of the node.'),
+        passed: z.boolean().describe('true = accepted, false = rejected.'),
+        cmd: z.string().optional().describe('Optional command used to verify.'),
+        note: z.string().optional(),
+        evidence: z.array(evidenceItem).optional(),
+        id: z.string().optional(),
+        actor: z.enum(['agent', 'human', 'system']).optional(),
+        root: rootArg,
+      },
+    },
+    guard(async (args) => {
+      const { root, cwd } = resolveArgs(args);
+      return appendAcceptance({
+        cwd,
+        root,
+        node: args.node,
+        criterion: args.criterion,
+        passed: args.passed,
+        cmd: args.cmd,
+        note: args.note,
+        evidence: args.evidence ?? [],
+        actor: args.actor ?? 'agent',
+        member: args.member,
+        id: args.id,
+      });
+    }),
+  );
+
+  server.registerTool(
     'goalnav_claim',
     {
       title: 'Record a verified claim on a plan node',
@@ -278,6 +335,7 @@ export function createGoalnavServer({ defaultRoot } = {}) {
         evidence: z.array(evidenceItem).optional().describe('Evidence pointers backing the claim.'),
         route: z.string().optional().describe('Optional route id the claim belongs to.'),
         actor: z.enum(['agent', 'human', 'system']).optional(),
+        member: z.string().min(1).max(64).optional().describe('Optional team member id (e.g. subagent name) shown in the team view.'),
         id: z.string().optional().describe('Optional event id for idempotent retries.'),
         root: rootArg,
       },
@@ -292,6 +350,7 @@ export function createGoalnavServer({ defaultRoot } = {}) {
         evidence: args.evidence ?? [],
         route: args.route,
         actor: args.actor ?? 'agent',
+        member: args.member,
         id: args.id,
       });
     }),
@@ -309,6 +368,7 @@ export function createGoalnavServer({ defaultRoot } = {}) {
         kind: z.string().optional().describe('Observation kind (default "note"; "test.rerun" is recognised by verify --rerun).'),
         data: z.record(z.unknown()).optional(),
         actor: z.enum(['agent', 'human', 'system']).optional(),
+        member: z.string().min(1).max(64).optional().describe('Optional team member id (e.g. subagent name) shown in the team view.'),
         id: z.string().optional(),
         root: rootArg,
       },
@@ -323,6 +383,7 @@ export function createGoalnavServer({ defaultRoot } = {}) {
         summary: args.summary,
         data: args.data,
         actor: args.actor ?? 'agent',
+        member: args.member,
         id: args.id,
       });
     }),

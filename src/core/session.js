@@ -1,16 +1,19 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { GoalSchema } from '../schema/goal.js';
 import {
+  AcceptanceEventSchema,
   ClaimEventSchema,
   EvidenceSchema,
   ObservationEventSchema,
   OutcomeEventSchema,
+  PlanApproveEventSchema,
   PredictionEventSchema,
   ReplanEventSchema,
   RouteSelectEventSchema,
 } from '../schema/event.js';
 import { validatePlan } from './validate-plan.js';
+import { deriveApproval } from './acceptance.js';
 import {
   appendEvent,
   goalPath,
@@ -71,6 +74,36 @@ export function projectRoot({ cwd = process.cwd(), root } = {}) {
   const base = path.basename(dir);
   if (base === '.goalnav') return dir;
   return resolveRoot(dir);
+}
+
+/**
+ * Locate a GoalNav project starting from an arbitrary directory: the
+ * directory itself, then a single `goalnav/` child, then one level of
+ * sub-directories. Used by UI adapters where the "session cwd" is often the
+ * workspace parent rather than the project directory. Returns the project
+ * directory (the one holding `.goalnav`), or the resolved input when nothing
+ * is found so callers still get a meaningful path to report.
+ */
+export function locateGoalnavProject(cwd = process.cwd()) {
+  const base = path.resolve(String(cwd || process.cwd()));
+  const hasProject = (dir) => existsSync(path.join(dir, '.goalnav'));
+  if (hasProject(base)) return base;
+  const named = path.join(base, 'goalnav');
+  if (hasProject(named)) return named;
+  let entries = [];
+  try {
+    entries = readdirSync(base, { withFileTypes: true });
+  } catch {
+    return base;
+  }
+  const children = entries
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.') && entry.name !== 'node_modules')
+    .map((entry) => path.join(base, entry.name))
+    .sort();
+  for (const child of children) {
+    if (hasProject(child)) return child;
+  }
+  return base;
 }
 
 function requireGoal(root) {
@@ -148,6 +181,72 @@ export function deriveAndPersist(root, { now = new Date().toISOString(), cwd = p
   return state;
 }
 
+/**
+ * Team layer: which actor (subagent / claim author / acceptance checker) is
+ * currently where. The last event per actor wins; default actor is "agent".
+ * Derived purely from the event log so it stays deterministic on replay.
+ */
+export function deriveTeam(state) {
+  const planNodes = new Set((state.plan?.nodes ?? []).map((n) => n.id));
+  const statusOf = (id) => state.nodes?.[id] ?? 'pending';
+  const byActor = new Map();
+  const touch = (rawActor, rawMember, node, status, ts, kind) => {
+    if (!node || !planNodes.has(node)) return;
+    const actor = String(rawActor || 'agent');
+    const member = rawMember ? String(rawMember) : null;
+    const key = member ?? actor;
+    const prev =
+      byActor.get(key) ??
+      {
+        actor,
+        member,
+        label: member ?? actor,
+        node: null,
+        status: null,
+        ts: null,
+        kind: null,
+        claim_count: 0,
+        acceptance_count: 0,
+      };
+    prev.node = node;
+    prev.status = status;
+    if (ts !== undefined && ts !== null) prev.ts = ts;
+    prev.kind = kind;
+    if (kind === 'claim') prev.claim_count += 1;
+    else if (kind === 'acceptance') prev.acceptance_count += 1;
+    byActor.set(key, prev);
+  };
+  const items = [];
+  for (const claim of state.claims ?? []) {
+    items.push({ actor: claim.actor, member: claim.member, node: claim.node, status: claim.status, ts: claim.ts, kind: 'claim' });
+  }
+  for (const check of state.acceptance?.checks ?? []) {
+    items.push({
+      actor: check.actor,
+      member: check.member,
+      node: check.node,
+      status: check.passed ? 'passed' : 'failed',
+      ts: check.ts,
+      kind: 'acceptance',
+    });
+  }
+  for (const observation of state.observations ?? []) {
+    if (observation?.node) {
+      items.push({
+        actor: observation.actor,
+        member: observation.member,
+        node: observation.node,
+        status: 'note',
+        ts: observation.ts,
+        kind: 'observation',
+      });
+    }
+  }
+  items.sort((a, b) => String(a.ts ?? '').localeCompare(String(b.ts ?? '')));
+  for (const item of items) touch(item.actor, item.member, item.node, item.status, item.ts, item.kind);
+  return [...byActor.values()].map((entry) => ({ ...entry, node_status: statusOf(entry.node) }));
+}
+
 /** Compact, agent-friendly summary of derived state. */
 export function summarizeState(state) {
   const criteria = Object.values(state.goal?.criteria ?? {});
@@ -199,6 +298,10 @@ export function summarizeState(state) {
     counts: state.counts,
     offplan: state.offplan_counts ?? { claim: 0, observation: 0, anchor: 0, total: 0 },
     drift: computeDrift(state),
+    approval: state.approval ?? null,
+    acceptance: state.acceptance ?? null,
+    traceback: state.traceback ?? { triggers: [], chains: [] },
+    team: deriveTeam(state),
     verdicts: state.verdicts ?? null,
   };
 }
@@ -328,6 +431,7 @@ export function appendClaim({
   evidence = [],
   route,
   actor = 'agent',
+  member,
   id,
   now = new Date().toISOString(),
 } = {}) {
@@ -357,10 +461,12 @@ export function appendClaim({
   }
   const snapped = snapshotEvidence(evidence, workdir);
   const draft = { type: 'claim', ts: now, node, text, evidence: snapped, actor };
+  if (member !== undefined && member !== '') draft.member = String(member);
   if (route !== undefined) draft.route = route;
   if (id !== undefined) draft.id = id;
   const parsed = ClaimEventSchema.safeParse(draft);
   if (!parsed.success) throw validationError('claim', parsed.error);
+  assertPlanApproved({ root, workdir, goal: requireGoal(root), plan, now });
   const event = appendEvent(root, parsed.data);
   const state = deriveAndPersist(root, { now: event.ts ?? now, cwd: workdir });
   const events = readEvents(root);
@@ -373,6 +479,171 @@ export function appendClaim({
   return { claim, nodeStatus: claim ? (state.nodes[claim.node] ?? 'unknown') : null, state: summarizeState(state) };
 }
 
+/**
+ * Work may begin only after a human approved the current plan version and the
+ * plan is ready (every stage carries acceptance criteria).
+ */
+function assertPlanApproved({ root, workdir, goal, plan, now }) {
+  const events = readEvents(root);
+  const state = computeState({ goal, plan, events, cwd: workdir, now });
+  const approval = state.approval ?? deriveApproval({ goal, plan, planApproved: state.plan_approved });
+  if (approval.approved) return;
+  const blockers = (approval.blockers ?? []).map((b) => b.message);
+  const reason =
+    blockers.length > 0
+      ? `plan v${plan.version} is not ready for approval: ${blockers.join('; ')}`
+      : `plan v${plan.version} has not been approved by a human${state.plan_approved ? ` (approved version is v${state.plan_approved.version})` : ''}`;
+  throw new SessionError(
+    `${reason}. Ask the human to approve it first (DSH sidebar or \`goalnav approve\`).`,
+    'APPROVAL_REQUIRED',
+    { plan_version: plan.version, blockers: approval.blockers ?? [] },
+  );
+}
+
+/**
+ * Human sign-off on a plan version (default: latest). Refuses plans that are
+ * not ready: every non-start stage needs acceptance criteria and every
+ * required goal criterion must be referenced by some node.
+ */
+export function approvePlan({
+  cwd = process.cwd(),
+  root: rootArg,
+  version,
+  id,
+  now = new Date().toISOString(),
+} = {}) {
+  const root = projectRoot({ cwd, root: rootArg });
+  const workdir = path.dirname(root);
+  const goal = requireGoal(root);
+  let plan;
+  if (version !== undefined) {
+    const v = Number(version);
+    if (!Number.isInteger(v) || v < 1) throw new SessionError('version must be a positive integer', 'USAGE');
+    plan = readPlanVersion(root, v);
+    if (!plan) throw new SessionError(`plan v${v} not found`, 'VALIDATION');
+  } else {
+    plan = readLatestPlan(root);
+    if (!plan) throw new SessionError('no plan imported yet: submit a plan first', 'USAGE');
+  }
+  const readiness = deriveApproval({ goal, plan, planApproved: null });
+  if (!readiness.ready) {
+    const blockers = readiness.blockers ?? [];
+    throw new SessionError(
+      `plan v${plan.version} is not ready for approval: ${blockers.map((b) => b.message).join('; ')}`,
+      'VALIDATION',
+      { blockers },
+    );
+  }
+  const file = path.join(root, `plan.v${plan.version}.json`);
+  const sha256 = sha256Text(readFileSync(file, 'utf8'));
+  const events = readEvents(root);
+  const existing = events.find(
+    (ev) => ev && ev.type === 'plan.approve' && ev.version === plan.version && ev.sha256 === sha256,
+  );
+  if (existing) {
+    const state = deriveAndPersist(root, { now, cwd: workdir });
+    return {
+      approved: true,
+      already: true,
+      version: plan.version,
+      sha256,
+      approved_at: existing.ts ?? null,
+      state: summarizeState(state),
+    };
+  }
+  const draft = { type: 'plan.approve', ts: now, version: plan.version, sha256, actor: 'human' };
+  if (id !== undefined) draft.id = id;
+  const parsed = PlanApproveEventSchema.safeParse(draft);
+  if (!parsed.success) throw validationError('approval', parsed.error);
+  appendEvent(root, parsed.data);
+  const state = deriveAndPersist(root, { now, cwd: workdir });
+  return { approved: true, already: false, version: plan.version, sha256, approved_at: now, state: summarizeState(state) };
+}
+
+/**
+ * Record the result of checking a node's acceptance criterion. `passed:false`
+ * turns the node red and produces a traceback chain along the DAG; a later
+ * `passed:true` clears it.
+ */
+export function appendAcceptance({
+  cwd = process.cwd(),
+  root: rootArg,
+  node,
+  criterion,
+  passed,
+  cmd,
+  evidence = [],
+  note,
+  actor = 'agent',
+  member,
+  id,
+  now = new Date().toISOString(),
+} = {}) {
+  const root = projectRoot({ cwd, root: rootArg });
+  const workdir = path.dirname(root);
+  const goal = requireGoal(root);
+  const plan = readLatestPlan(root);
+  if (!plan) throw new SessionError('no plan imported yet: submit a plan first', 'USAGE');
+  const nodeDef = plan.nodes.find((n) => n.id === node);
+  if (!nodeDef) {
+    throw new SessionError(
+      `unknown node "${String(node)}" in plan v${plan.version} (known: ${plan.nodes.map((n) => n.id).join(', ')})`,
+      'VALIDATION',
+    );
+  }
+  if (typeof passed !== 'boolean') {
+    throw new SessionError('acceptance passed must be a boolean', 'VALIDATION');
+  }
+  if (criterion !== undefined) {
+    const known = new Set(goal.success_criteria.map((c) => c.id));
+    if (!known.has(criterion)) {
+      throw new SessionError(
+        `unknown success criterion "${criterion}" (known: ${[...known].join(', ')})`,
+        'VALIDATION',
+      );
+    }
+    const nodeCriteria =
+      nodeDef.kind === 'goal'
+        ? goal.success_criteria.filter((c) => c.required !== false).map((c) => c.id)
+        : (nodeDef.criteria ?? []);
+    if (!nodeCriteria.includes(criterion)) {
+      throw new SessionError(
+        `criterion "${criterion}" is not an acceptance criterion of node "${node}" (known: ${nodeCriteria.join(', ') || 'none'})`,
+        'VALIDATION',
+      );
+    }
+  } else if ((nodeDef.criteria ?? []).length === 0 && nodeDef.kind !== 'goal') {
+    throw new SessionError(`node "${node}" has no acceptance criteria`, 'VALIDATION');
+  }
+  const snapped = Array.isArray(evidence) && evidence.length > 0 ? snapshotEvidence(evidence, workdir) : [];
+  const draft = { type: 'acceptance', ts: now, node, passed, evidence: snapped, actor };
+  if (member !== undefined && member !== '') draft.member = String(member);
+  if (criterion !== undefined) draft.criterion = criterion;
+  if (cmd !== undefined && cmd !== '') draft.cmd = String(cmd);
+  if (note !== undefined && note !== '') draft.note = String(note);
+  if (id !== undefined) draft.id = id;
+  const parsed = AcceptanceEventSchema.safeParse(draft);
+  if (!parsed.success) throw validationError('acceptance', parsed.error);
+  appendEvent(root, parsed.data);
+  const state = deriveAndPersist(root, { now, cwd: workdir });
+  return {
+    check: {
+      node,
+      criterion: criterion ?? null,
+      passed,
+      cmd: draft.cmd ?? null,
+      note: draft.note ?? null,
+      ts: now,
+      actor,
+      member: draft.member ?? null,
+    },
+    nodeStatus: state.nodes[node] ?? null,
+    acceptance: state.acceptance?.nodes?.[node] ?? null,
+    traceback: state.traceback ?? { triggers: [], chains: [] },
+    state: summarizeState(state),
+  };
+}
+
 /** Append an observation event (optionally tied to a node). */
 export function appendObservation({
   cwd = process.cwd(),
@@ -382,6 +653,7 @@ export function appendObservation({
   summary,
   data,
   actor = 'agent',
+  member,
   id,
   now = new Date().toISOString(),
 } = {}) {
@@ -394,6 +666,7 @@ export function appendObservation({
   const plan = readLatestPlan(root);
   const known = Boolean(plan && node !== undefined && plan.nodes.some((n) => n.id === node));
   const draft = { type: 'observation', ts: now, kind, summary, actor };
+  if (member !== undefined && member !== '') draft.member = String(member);
   if (node !== undefined) draft.node = node;
   if (data !== undefined) draft.data = data;
   if (id !== undefined) draft.id = id;
@@ -560,6 +833,10 @@ export function buildSummary({ cwd = process.cwd(), root: rootArg, now = new Dat
     goal: summary.goal,
     plan: summary.plan,
     plan_approved: summary.plan_approved,
+    approval: summary.approval,
+    acceptance: summary.acceptance,
+    traceback: summary.traceback,
+    team: summary.team,
     progress: summary.progress,
     criteria: summary.criteria,
     nodes: summary.nodes,
@@ -578,6 +855,19 @@ export function buildSummary({ cwd = process.cwd(), root: rootArg, now = new Dat
     event_count: events.length,
     generated_at: now,
   };
+}
+
+/**
+ * Read-only payload for graphical explorers (DSH sidebar): the latest plan
+ * document plus the derived summary. `root` is the project directory (the one
+ * holding `.goalnav`), matching the coordinates the UI edits in.
+ */
+export function buildGraph({ cwd = process.cwd(), root: rootArg, now = new Date().toISOString(), window } = {}) {
+  const root = projectRoot({ cwd, root: rootArg });
+  const workdir = path.dirname(root);
+  const summary = buildSummary({ cwd: workdir, root: workdir, now, window });
+  const plan = readLatestPlan(root);
+  return { root: workdir, goal: summary.goal, plan, summary };
 }
 
 /**

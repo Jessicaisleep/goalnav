@@ -3,8 +3,9 @@
 给长时程 AI agent 的 **GPS 导航仪**：锚定目标的 DAG 计划 + 绑定可校验证据的进度 + 离线单文件 HTML 视图。  
 （Goal-anchored DAG · evidence-bound progress · offline HTML view）
 
-> 当前状态：**v0.3.0 / M4（终版，实验性）**。W8 完成 15 题 / 59 点终评（rules-v0：P 100% / R 100% / 误停 0%，Wilson 95% 下界 78.5%；Brier 0.0783，n=6）、30 秒 demo、干净环境复现；**pilot 0/3 未达成**，按 go/no-go 结论不对外推广，详见 [docs/go-no-go.md](docs/go-no-go.md) 与 [evals/final-report.md](evals/final-report.md)。
+> 当前状态：**v0.4.0（实验性）**。W8 完成 15 题 / 59 点终评（rules-v0：P 100% / R 100% / 误停 0%，Wilson 95% 下界 78.5%；Brier 0.0783，n=6）、30 秒 demo、干净环境复现；**pilot 0/3 未达成**，按 go/no-go 结论不对外推广，详见 [docs/go-no-go.md](docs/go-no-go.md) 与 [evals/final-report.md](evals/final-report.md)。
 > 已包含：W3 方向判定（rules-v0 + 种子集评测）、W4 MCP server + DSH 薄壳 + Claude Code 模板 + 5 次 dogfood + npm 发布、W5 多路线与分支后果、W6 可达性/归因/重规划/校准、W7 回放/报告/JSONL/OTel 导出/视图时间线。
+> v0.4.0 追加：**阶段验收标准 + 审批门禁 + 失败沿拓扑倒查**（`acceptance`/`traceback`）、**DSH 右侧栏 GoalNav 拓扑编辑器**（节点/边/分支增删改、拖拽翻转边）、**团队视图**（成员徽章 + 团队条 + 大肥鱼进度工位）、**GitHub Issues 同步**（把目标/计划/任务快照成 Issues + 子任务 + 依赖）。
 
 ## 安装
 
@@ -32,7 +33,7 @@ node src/cli.js open --no-open        # 生成 .goalnav/view.html
 
 ```bash
 node src/cli.js observe --node n1 --kind reading --summary "读了 src/cli.js"   # 只点亮，不完成
-node src/cli.js approve                                                       # 人类批准当前计划
+node src/cli.js approve                                                       # 人类批准当前计划（批准后才能 claim/accept）
 node src/cli.js serve --port 3199                                             # http://127.0.0.1:3199/
 node src/cli.js replay --at 5 --json                                          # 重放第 5 条事件后的状态
 node src/cli.js verify --rerun --strict                                       # 重跑 test 证据，drift 退出 4
@@ -61,7 +62,7 @@ pnpm run eval                               # 重建后的种子集评测，过�
 ### MCP 配置
 
 **MCP server（stdio）**：`goalnav mcp`（或 `npx -y goalnav mcp`）暴露 10 个工具：
-`goalnav_init` / `goalnav_submit_plan` / `goalnav_replan` / `goalnav_claim` / `goalnav_observe` / `goalnav_predict` / `goalnav_outcome` / `goalnav_calibrate` / `goalnav_status` / `goalnav_next`。
+`goalnav_init` / `goalnav_submit_plan` / `goalnav_replan` / `goalnav_claim` / `goalnav_observe` / `goalnav_predict` / `goalnav_outcome` / `goalnav_calibrate` / `goalnav_status` / `goalnav_next` / `goalnav_approve` / `goalnav_accept`。
 每个工具都接受可选 `root`（缺省为 server cwd 或 `GOALNAV_ROOT`）。
 
 ```json
@@ -78,13 +79,13 @@ pnpm run eval                               # 重建后的种子集评测，过�
 ### DSH 安装
 
 - 插件源码在 [src/adapters/dsh](src/adapters/dsh/)（`dsh-goalnav`）；在 DSH 的 Plugins → Add plugin 面板以本地目录方式安装，选 `src/adapters/dsh`；或在开发 checkout 中把该目录作为本地 bundle 加载。
-- 插件注册 6 个核心 Agent 工具（`init/submit_plan/claim/observe/status/next`），设置页 `GoalNav` 区块 5s 轮询 `/goalnav/summary`（只读）。路由/预测/导出等完整能力走 CLI 或 MCP 的 10 工具。
+- 插件注册 8 个核心 Agent 工具（`init/submit_plan/claim/observe/status/next/approve/accept`），设置页 `GoalNav` 区块 5s 轮询 `/goalnav/summary`，**右侧栏标签页「GoalNav」**是完整的拓扑编辑器（点击节点/边选中；底部检查器改标题、类型、标准；＋节点/＋连线/拖动 ⇄ 翻转边/删除；每次改动走 `POST /goalnav/plan`）。拓扑上显示**团队成员徽章**（按 `member` 区分，如子智能体名）与**大肥鱼**（当前活跃节点/下一待办的工位）。路由/预测/导出等完整能力走 CLI 或 MCP 的 12 工具。
 - 需要 `engines.dsh` 兼容（`>=0.2.1-rc.1 <0.4.0-0`）；不兼容时请升级 DSH 或改用 MCP。
 
 ### Claude Code / 其他宿主
 
 - **Claude Code**：模板见 [src/adapters/claude-code/README.md](src/adapters/claude-code/README.md)（`.mcp.json` + `hooks.json` 的 SessionStart 注入 `goalnav hook context`）+ [docs/AGENTS.snippet.md](docs/AGENTS.snippet.md)。
-- **DeepSeek Harness**：本地插件薄壳 [src/adapters/dsh](src/adapters/dsh/)（`dsh-goalnav`）：6 个 Agent 工具 + 设置页只读面板（`settings.section`，5s 轮询 `/goalnav/summary`）。以本地目录方式安装（Plugins → Add plugin 选 `src/adapters/dsh`）。
+- **DeepSeek Harness**：本地插件薄壳 [src/adapters/dsh](src/adapters/dsh/)（`dsh-goalnav`）：8 个 Agent 工具 + 设置页面板 + 右侧栏 GoalNav 拓扑编辑器（`sidebarRightTabs` + `slots`）。以本地目录方式安装（Plugins → Add plugin 选 `src/adapters/dsh`，或在 DSH 开发 profile 里 `link:` 该目录）。
 - **触发式上下文**：`goalnav hook context [--root <dir>]` 打印当前目标/进度/下一步/方向判定，供 SessionStart hook 注入；未初始化时静默退出 0。
 
 **Dogfood**：5 次真实 MCP 运行记录见 [docs/dogfood.md](docs/dogfood.md)（4 真实任务 + 1 受控偏航，advance ×4 + detour→advance ×1）；与 Overture 的同任务对照见 [docs/comparison-overture.md](docs/comparison-overture.md)。
@@ -99,8 +100,9 @@ pnpm run eval                               # 重建后的种子集评测，过�
 | `route add --file <route.json>` 或 `--id --name --nodes n1,n2 --card <json>` | 追加一条带完整卡片的候选路线（`route.add`） |
 | `route list [--json]` | 列出全部候选路线、卡片与当前选中路线（未选时默认第一条） |
 | `route select <routeId> [--actor <a>] [--skip-git]` | 选路（`route.select`）；在 git 仓库里自动 `git checkout -b goalnav/<goal>/<route>`，有未提交改动先做 WIP 提交；`.goalnav` 被 git 跟踪时拒绝 |
-| `claim --node <id> --text <text> [--evidence <json> …] [--route <id>] [--actor agent\|human] [--id <id>]` | 追加一条进度声明，证据可多选 |
-| `observe [--node <id>] [--kind <kind>] --summary <text> [--data <json>] [--actor <a>] [--id <id>]` | 追加一条观察（`observation`）；无/未知节点进 off-plan；只让节点 active |
+| `claim --node <id> --text <text> [--evidence <json> …] [--route <id>] [--actor agent\|human] [--member <name>] [--id <id>]` | 追加一条进度声明，证据可多选；需当前计划已批准（否则退出 2 APPROVAL_REQUIRED） |
+| `observe [--node <id>] [--kind <kind>] --summary <text> [--data <json>] [--actor <a>] [--member <name>] [--id <id>]` | 追加一条观察（`observation`）；无/未知节点进 off-plan；只让节点 active |
+| `accept --node <id> [--criterion <id>] --pass\|--fail [--cmd <check>] [--note <why>] [--evidence <json> …] [--actor <a>] [--member <name>]` | 记录阶段验收结果（`acceptance`）；`--fail` 把节点置 failed 并返回从节点沿拓扑倒查的根因链与重验路径 |
 | `anchor --node <id> --commit <rev> [--note <text>] [--actor <a>] [--id <id>]` | 把节点锚定到一次 git 提交（`anchor`）；未知 commit 退出 2 |
 | `approve [--version <n>]` | 记录人类对最新（或指定）计划版本的批准（`plan.approve`，绑定计划 sha256）；幂等 |
 | `verify [--strict] [--rerun] [--timeout <ms>]` | 重新校验全部证据，写 `.goalnav/state.json`；`--strict` 有 drift 时退出码 4；`--rerun` 重跑 `test` 证据（不影响 state.json 的纯投影） |
@@ -119,6 +121,17 @@ pnpm run eval                               # 重建后的种子集评测，过�
 | `hook context [--root <dir>]` | 为 SessionStart hook 打印当前目标/进度/下一步/方向上下文；未初始化时静默退出 0 |
 | `status [--json] [--now <iso>]` | 打印文／JSON 进度摘要、标准覆盖、告警 |
 | `plan validate` | 只校验计划不落盘 |
+
+### 阶段验收、审批门禁与失败倒查（v0.4.0）
+
+1. **确立标准**：`goal.success_criteria` 是目标级验收标准；计划里每个阶段节点（`kind: step`）必须带 `criteria`（引用 goal 的标准 id 或节点自有标准），`goal` 节点汇合全部必需标准。缺标准时 `plan validate` / 提交会报 `STAGE_NO_CRITERIA` / `UNREFERENCED_CRITERION`。
+2. **用户审批**：`goalnav approve`（或 MCP/DSH `goalnav_approve`）把批准绑定到 `plan.version + sha256`；未批准时 `claim` / `accept` 被门禁拒绝（`APPROVAL_REQUIRED`）。重规划后需重新批准。
+3. **开工与验收**：`claim` 产出证据，`verify` 复验；`accept --pass` 记为通过，`accept --fail` 记为失败。验收失败会把节点标红，并给出 `traceback.chains`：`backward`（从失败节点逆着依赖往回找根因）与 `forward`（从根因重新爬回终点的最少重验路径）。
+4. **团队视图**：事件里的 `member`（或在 DSH 工具里传的 `member`，如子智能体名）用于在侧栏给节点画成员徽章、列出团队在哪个节点、以及大肥鱼的工位；缺省 `member` 时回退到 `actor`（agent/human/system）。
+
+### GitHub Issues 同步（v0.4.0）
+
+`scripts/github-sync.mjs` 把 `tasks/<version>/{goal.json,plan.json,github-map.json}` 同步为 GitHub 仓库的 Issues：goal 为题、阶段节点为子任务（sub-issues）、`blocked_by` 依赖映射为本体依赖，并把计划拓扑贴进汇总 Issue。需要 `GITHUB_TOKEN`（或 GitHub 凭据管理器里的 token）与仓库 `owner/repo` 参数；详见 [docs/github-issues.md](docs/github-issues.md)。
 
 **退出码**：`0` 成功 · `1` 一般错误/用法错误 · `2` 计划或证据非法 · `4` `verify --strict` 发现 drift（stale / off-plan 声明），或 `check --strict` 判 drift。
 
@@ -222,7 +235,7 @@ W8 终版产物：`docs/demo-30s/`（demo 的项目文件 `goal.json` / `plan.v1
 
 | 现象 | 原因 / 处理 |
 |---|---|
-| `goalnav: command not found` | 用 `npx -y goalnav@0.3.0 ...` 或 `node src/cli.js ...`；或 `npm i -g goalnav` |
+| `goalnav: command not found` | 用 `npx -y goalnav@0.4.0 ...` 或 `node src/cli.js ...`；或 `npm i -g goalnav` |
 | 提示 `.goalnav` 未找到 | 所有命令以**当前目录**为项目根（根 = `cwd/.goalnav`），请 cd 到已 `init` 的目录；MCP 工具可显式传 `root` |
 | `claim` 报 `Option '--text' argument is ambiguous` | 文本以 `-` 开头时用 `--text=--xxx`（等号形式），不要用空格分隔 |
 | `check` 一直 `drift(off-plan ...)` 或 `stale` | 旧事件不会消失：off-plan 事件/失效证据会保留在事件流；修复后写入新 claim 并 `verify`，不要手改 `events.jsonl` |

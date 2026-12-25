@@ -1,5 +1,6 @@
 import { EventSchema } from '../schema/event.js';
 import { verifyEvidence } from './evidence.js';
+import { deriveAcceptance, deriveApproval, deriveTraceback } from './acceptance.js';
 
 /**
  * Derived node state, ordered by precedence:
@@ -158,6 +159,7 @@ export function computeState({
       status,
       route: ev.route ?? null,
       actor: ev.actor ?? 'agent',
+      member: ev.member ?? null,
       ts: ev.ts ?? null,
       evidence,
     };
@@ -195,6 +197,7 @@ export function computeState({
           summary,
           data: ev.data ?? null,
           actor: ev.actor ?? 'agent',
+          member: ev.member ?? null,
           ts: ev.ts ?? null,
         });
       } else {
@@ -320,7 +323,9 @@ export function computeState({
   }
   let planApproved = null;
   for (const [version, approval] of approvals) {
-    if (importShas.get(version) === approval.sha256) {
+    // Only the currently loaded plan version can be "the approved plan": a
+    // replan supersedes the old sign-off and requires a fresh human approval.
+    if (plan && version === plan.version && importShas.get(version) === approval.sha256) {
       planApproved = { version, sha256: approval.sha256, ts: approval.ts };
     }
   }
@@ -346,6 +351,12 @@ export function computeState({
     const node = nodeById.get(claim.node);
     return node !== undefined && (node.criteria ?? []).some((cid) => requiredIds.has(cid));
   });
+
+  // 6b) Stage acceptance: explicit checks (or verified claims) per node
+  //     criterion. Computed before node statuses so an explicit failure can
+  //     turn a node red even when an older claim was verified.
+  const acceptance = deriveAcceptance({ plan, goal, events: parsedEvents, claims, globalCriteria: criteria });
+  warnings.push(...(acceptance.warnings ?? []));
 
   // 7) Node statuses.
   const nodes = {};
@@ -380,9 +391,16 @@ export function computeState({
     else if (statuses.has('linked') || statuses.has('unverified') || observedNodes.has(node.id)) nodes[node.id] = 'active';
     else nodes[node.id] = 'pending';
   }
+  for (const node of planNodes) {
+    if (acceptance.nodes?.[node.id]?.status === 'failed') nodes[node.id] = 'failed';
+  }
 
   const counts = { pending: 0, active: 0, done: 0, stale: 0, failed: 0, total: planNodes.length };
   for (const status of Object.values(nodes)) counts[status] += 1;
+
+  // 8) Approval readiness + failure traceback chains (pure projections).
+  const approval = deriveApproval({ goal, plan, planApproved });
+  const traceback = deriveTraceback({ plan, nodes, acceptance, goal });
 
   return {
     goal_id: goal.id,
@@ -407,6 +425,9 @@ export function computeState({
     offplan,
     offplan_counts: countTypes(offplan, OFFLAN_TYPES),
     plan_approved: planApproved,
+    approval,
+    acceptance: { checks: acceptance.checks, nodes: acceptance.nodes },
+    traceback,
     replan_history: replanHistory,
     predictions,
     outcomes,

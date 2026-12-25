@@ -39,6 +39,8 @@ function initProject(cwd) {
   assert.equal(init.status, 0, init.stderr);
   const imported = runCli(cwd, ['plan', 'import', PLAN_FILE]);
   assert.equal(imported.status, 0, imported.stderr);
+  const approved = runCli(cwd, ['approve', '--now', NOW]);
+  assert.equal(approved.status, 0, approved.stderr);
 }
 
 // ------------------------------------------------------------------ pure ----

@@ -1,0 +1,67 @@
+{
+  "id": "g-goalnav-v0.4.0",
+  "statement": "GoalNav v0.4.0：把审批门禁、阶段验收与失败倒查接到 CLI/MCP/DSH 端到端；用 GitHub Issues 承载任务拆解与依赖，用 Mermaid 渲染拓扑；支持多子智能体团队可视化与大肥鱼 Q 版进度小人；完成回归与发布。",
+  "success_criteria": [
+    {
+      "id": "sc-stage",
+      "text": "阶段验收标准：每个阶段节点至少 1 条验收标准（每阶段节点 criteria + goal 汇总），审批前阻断项为 0",
+      "required": true
+    },
+    {
+      "id": "sc-approval",
+      "text": "审批门禁：plan.approve 绑定 plan version+sha256 后才允许 claim；审批/验收/倒查在 CLI、MCP、DSH API 可用",
+      "required": true
+    },
+    {
+      "id": "sc-traceback",
+      "text": "失败倒查：阶段验收失败时从失败节点沿拓扑反向 BFS 找到根因，并给出根因→失败节点→goal 的前向复核路径",
+      "required": true
+    },
+    {
+      "id": "sc-ui",
+      "text": "DSH 右侧栏拓扑编辑：节点/边增删、改标题、箭头反向、拖拽连线、撤销可用；面板显示审批状态、阶段验收与倒查链",
+      "required": true
+    },
+    {
+      "id": "sc-github",
+      "text": "GitHub 同步：GoalNav plan 同步为 GitHub Issues（sub-issues + blocked_by 依赖），GitHub 原生渲染 Mermaid 拓扑图；同步按 marker 幂等",
+      "required": true
+    },
+    {
+      "id": "sc-team",
+      "text": "多子智能体团队视图：授权子智能体时，拓扑树显示每个子智能体（actor）的当前节点/认领位置与状态",
+      "required": true
+    },
+    {
+      "id": "sc-fish",
+      "text": "大肥鱼 Q 版进度小人：沿当前节点路径移动表示模型进度，可关闭；素材附作者署名与许可",
+      "required": true
+    },
+    {
+      "id": "sc-tests",
+      "text": "全量测试通过（含 approval/acceptance/traceback/DSH 路由/github 同步）且 smoke 通过",
+      "required": true
+    },
+    {
+      "id": "sc-release",
+      "text": "文档更新（周计划/log/README/新文档）、git 提交、npm 发布 v0.4.0、GitHub tag/release",
+      "required": true
+    }
+  ],
+  "constraints": [
+    {
+      "id": "c-reuse",
+      "text": "不重复造轮子：任务拆解与依赖用 GitHub Issues，拓扑渲染用 Mermaid/现有渲染，验收倒查复用现有项目逻辑",
+      "check": {
+        "kind": "manual"
+      }
+    },
+    {
+      "id": "c-asset-license",
+      "text": "大肥鱼表情素材需标注原作者与许可（B站 可以叫我云大人/雾雪，kiriyuki.com 制作）",
+      "check": {
+        "kind": "manual"
+      }
+    }
+  ]
+}

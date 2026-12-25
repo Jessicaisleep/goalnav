@@ -62,6 +62,8 @@ export const ClaimEventSchema = z
     evidence: z.array(EvidenceSchema).default([]),
     route: z.string().min(1).optional(),
     actor: z.enum(ACTORS).default('agent'),
+    /** Optional team member id (e.g. a subagent name) when actor is just the role. */
+    member: z.string().min(1).max(64).optional(),
   })
   .strict();
 
@@ -85,6 +87,7 @@ export const ObservationEventSchema = z
     evidence: z.array(EvidenceSchema).default([]),
     data: z.record(z.unknown()).optional(),
     actor: z.enum(ACTORS).default('agent'),
+    member: z.string().min(1).max(64).optional(),
   })
   .strict();
 
@@ -207,6 +210,28 @@ export const OutcomeEventSchema = z
   })
   .strict();
 
+/**
+ * Stage acceptance: the observed result of checking one acceptance criterion
+ * of a plan node (or, with `criterion` omitted, the node's whole criterion
+ * set). `passed:false` makes the node acceptance fail and triggers the
+ * topology traceback; a later `passed:true` clears it.
+ */
+export const AcceptanceEventSchema = z
+  .object({
+    type: z.literal('acceptance'),
+    ts: z.string().optional(),
+    id: EventIdSchema,
+    node: z.string().min(1),
+    criterion: z.string().min(1).optional(),
+    passed: z.boolean(),
+    cmd: z.string().min(1).optional(),
+    evidence: z.array(EvidenceSchema).default([]),
+    note: z.string().optional(),
+    actor: z.enum(ACTORS).default('agent'),
+    member: z.string().min(1).max(64).optional(),
+  })
+  .strict();
+
 export const EventSchema = z
   .discriminatedUnion('type', [
     ClaimEventSchema,
@@ -220,6 +245,7 @@ export const EventSchema = z
     ReplanEventSchema,
     PredictionEventSchema,
     OutcomeEventSchema,
+    AcceptanceEventSchema,
   ])
   .superRefine((ev, ctx) => {
     if (ev.type === 'observation' && ev.summary === undefined && ev.text === undefined) {

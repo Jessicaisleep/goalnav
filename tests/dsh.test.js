@@ -62,15 +62,27 @@ const PLAN = {
   ],
 };
 
-test('dsh-goalnav registers 6 tools and the summary route', () => {
+test('dsh-goalnav registers 8 tools and the summary + plan routes', () => {
   const { tools, routes } = makeHost();
   assert.deepEqual(
     [...tools.keys()].sort(),
-    ['goalnav_claim', 'goalnav_init', 'goalnav_next', 'goalnav_observe', 'goalnav_status', 'goalnav_submit_plan'],
+    [
+      'goalnav_accept',
+      'goalnav_approve',
+      'goalnav_claim',
+      'goalnav_init',
+      'goalnav_next',
+      'goalnav_observe',
+      'goalnav_status',
+      'goalnav_submit_plan',
+    ],
   );
-  assert.equal(routes.length, 1);
-  assert.equal(routes[0].path, '/goalnav/summary');
-  assert.equal(routes[0].kind, 'exact');
+  assert.equal(routes.length, 5);
+  assert.deepEqual(
+    routes.map((r) => r.path),
+    ['/goalnav/summary', '/goalnav/plan', '/goalnav/approve', '/goalnav/accept', '/goalnav/asset/dafeiyu'],
+  );
+  assert.ok(routes.every((r) => r.kind === 'exact'));
 });
 
 test('dsh-goalnav tools run a full loop through session layer', async () => {
@@ -92,14 +104,46 @@ test('dsh-goalnav tools run a full loop through session layer', async () => {
     assert.equal(next.ok, true);
     assert.equal(next.next[0].id, 'n1');
 
+    const blocked = await tools.get('goalnav_claim').execute({ root: project, node: 'n1', text: '未审批' }, {});
+    assert.equal(blocked.ok, false);
+    assert.equal(blocked.code, 'APPROVAL_REQUIRED');
+
+    const approve = await tools.get('goalnav_approve').execute({ root: project }, {});
+    assert.equal(approve.ok, true, JSON.stringify(approve));
+    assert.equal(approve.summary.plan_approved, true);
+    assert.equal(approve.summary.approval.approved_version, 1);
+
     writeFileSync(join(project, 'out.txt'), 'hello\n');
     const claim = await tools.get('goalnav_claim').execute(
-      { root: project, node: 'n1', text: '写了 out.txt', evidence: [{ kind: 'file', path: 'out.txt' }] },
+      { root: project, node: 'n1', text: '写了 out.txt', evidence: [{ kind: 'file', path: 'out.txt' }], member: '研究员' },
       {},
     );
     assert.equal(claim.ok, true, JSON.stringify(claim));
     assert.equal(claim.nodeStatus, 'done');
     assert.equal(claim.summary.progress.percent, 100);
+    const memberRow = claim.summary.team.find((m) => m.label === '研究员');
+    assert.ok(memberRow, 'team should list the claiming member');
+    assert.equal(memberRow.node, 'n1');
+    assert.equal(memberRow.kind, 'claim');
+
+    const accept = await tools.get('goalnav_accept').execute(
+      { root: project, node: 'n1', passed: true, note: '人工核对通过', member: '验收员' },
+      {},
+    );
+    assert.equal(accept.ok, true, JSON.stringify(accept));
+    assert.equal(accept.check.passed, true);
+    assert.equal(accept.acceptance.status, 'passed');
+    assert.ok(accept.summary.team.some((m) => m.label === '验收员' && m.kind === 'acceptance'));
+
+    const reject = await tools.get('goalnav_accept').execute(
+      { root: project, node: 'n1', passed: false, note: '复核失败' },
+      {},
+    );
+    assert.equal(reject.ok, true, JSON.stringify(reject));
+    assert.equal(reject.check.passed, false);
+    assert.equal(reject.acceptance.status, 'failed');
+    assert.ok(reject.state.traceback.chains.length >= 1);
+    assert.ok(reject.summary.traceback.chains.length >= 1);
 
     const observe = await tools.get('goalnav_observe').execute(
       { root: project, summary: '测试通过', node: 'n1', kind: 'note' },
@@ -150,21 +194,113 @@ test('dsh-goalnav route serves same-origin summary JSON', async () => {
   }
 });
 
+test('dsh-goalnav serves the mascot asset same-origin only', async () => {
+  const { routes } = makeHost();
+  const asset = routes.find((r) => r.path === '/goalnav/asset/dafeiyu');
+  assert.ok(asset);
+  const ok = await invokeRoute(asset, {
+    method: 'GET',
+    url: '/goalnav/asset/dafeiyu',
+    headers: { host: '127.0.0.1:65523', 'sec-fetch-site': 'same-origin' },
+  });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.headers['content-type'], 'image/gif');
+  assert.equal(ok.raw.subarray(0, 4).toString('ascii'), 'GIF8');
+  assert.ok(ok.raw.length > 1000);
+
+  const cross = await invokeRoute(asset, {
+    method: 'GET',
+    url: '/goalnav/asset/dafeiyu',
+    headers: { host: '127.0.0.1:65523', origin: 'http://evil.example' },
+  });
+  assert.equal(cross.status, 403);
+
+  const post = await invokeRoute(asset, {
+    method: 'POST',
+    url: '/goalnav/asset/dafeiyu',
+    headers: { host: '127.0.0.1:65523', 'sec-fetch-site': 'same-origin' },
+  });
+  assert.equal(post.status, 405);
+});
+
+test('dsh-goalnav client helpers: team badges and mascot post', async () => {
+  const prev = globalThis.window;
+  let def = null;
+  globalThis.window = { __ModuleLoader__: { load(d) { def = d; } } };
+  try {
+    await import(`../src/adapters/dsh/client.js?t=${Date.now()}`);
+  } finally {
+    if (prev === undefined) delete globalThis.window;
+    else globalThis.window = prev;
+  }
+  assert.ok(def, 'client module registers itself');
+  const plugin = def.factory((name) => (name === 'react' ? { createElement() {} } : {}));
+  const { actorColor, actorInitial, memberLabel, teamByNode, fishNodeId } = plugin._internal;
+
+  assert.equal(actorInitial('研究员'), '研');
+  assert.equal(actorInitial(''), 'A');
+  assert.match(actorColor('研究员'), /^#[0-9a-f]{6}$/i);
+  assert.equal(memberLabel({ actor: 'agent', member: '研究员', label: '研究员' }), '研究员');
+  assert.equal(memberLabel({ actor: 'system', member: null }), 'system');
+
+  const summary = {
+    nodes: {
+      active: [{ id: 'n2' }],
+      pending: [{ id: 'start' }, { id: 'n3' }],
+    },
+    team: [
+      { label: '研究员', node: 'n1', kind: 'claim' },
+      { label: '验收员', node: 'n2', kind: 'acceptance' },
+    ],
+  };
+  const plan = { nodes: [{ id: 'start', kind: 'start' }, { id: 'n2', kind: 'step' }] };
+  assert.deepEqual(Object.keys(teamByNode(summary)).sort(), ['n1', 'n2']);
+  // 活跃节点上有团队成员 → 大肥鱼落在该活跃节点
+  assert.equal(fishNodeId(summary, plan), 'n2');
+  // 没有活跃节点 → 落在第一个非 start 待办
+  assert.equal(
+    fishNodeId({ nodes: { active: [], pending: [{ id: 'start' }, { id: 'n3' }] }, team: [] }, plan),
+    'n3',
+  );
+  // 什么都没了 → 回退到 start
+  assert.equal(
+    fishNodeId({ nodes: { active: [], pending: [] }, team: [] }, plan),
+    'start',
+  );
+});
+
 async function invokeRoute(route, request) {
+  if (request.body !== undefined) {
+    const buffer = Buffer.isBuffer(request.body) ? request.body : Buffer.from(String(request.body));
+    request[Symbol.asyncIterator] = async function* () {
+      yield buffer;
+    };
+  }
   let resolveEnd;
   const done = new Promise((r) => (resolveEnd = r));
   let status = 0;
-  let body = '';
+  let headers = {};
+  let raw = Buffer.alloc(0);
   const response = {
-    writeHead(s, _headers) {
+    writeHead(s, h) {
       status = s;
+      headers = h ?? {};
     },
     end(text) {
-      body = String(text ?? '');
+      raw = text === undefined ? Buffer.alloc(0) : Buffer.isBuffer(text) ? text : Buffer.from(String(text));
       resolveEnd();
     },
   };
   await route.handler(request, response);
   await done;
-  return { status, json: body === '' ? null : JSON.parse(body) };
+  const text = raw.toString('utf8');
+  let json = null;
+  if (text !== '') {
+    try {
+      json = JSON.parse(text);
+    } catch {
+      json = null;
+    }
+  }
+  return { status, headers, raw, json };
 }

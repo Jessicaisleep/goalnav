@@ -1,0 +1,106 @@
+{
+  "version": 1,
+  "goal_id": "g-goalnav-v0.4.0",
+  "nodes": [
+    {
+      "id": "start",
+      "kind": "start",
+      "title": "开始",
+      "criteria": []
+    },
+    {
+      "id": "baseline",
+      "kind": "step",
+      "title": "W1–W8 基线（v0.3.0）归档核对",
+      "criteria": [
+        "sc-tests"
+      ]
+    },
+    {
+      "id": "stage-criteria",
+      "kind": "step",
+      "title": "阶段验收标准归属：每阶段 criteria、goal 汇总与审批阻断项",
+      "criteria": [
+        "sc-stage"
+      ]
+    },
+    {
+      "id": "approval-gate",
+      "kind": "step",
+      "title": "审批门禁 + acceptance 事件 + 失败倒查（CLI/MCP/DSH）",
+      "criteria": [
+        "sc-approval",
+        "sc-traceback"
+      ]
+    },
+    {
+      "id": "dsh-ui",
+      "kind": "step",
+      "title": "DSH 右侧栏拓扑编辑器实测验收（审批/验收/倒查展示）",
+      "criteria": [
+        "sc-ui"
+      ]
+    },
+    {
+      "id": "github-graph",
+      "kind": "step",
+      "title": "GitHub Issues 任务拆解 + sub-issues/blocked_by + Mermaid 拓扑同步",
+      "criteria": [
+        "sc-github"
+      ]
+    },
+    {
+      "id": "team",
+      "kind": "step",
+      "title": "多子智能体团队拓扑可视化（当前节点/状态）",
+      "criteria": [
+        "sc-team"
+      ]
+    },
+    {
+      "id": "fish",
+      "kind": "step",
+      "title": "大肥鱼 Q 版进度小人沿拓扑爬行（可关闭）",
+      "criteria": [
+        "sc-fish"
+      ]
+    },
+    {
+      "id": "tests",
+      "kind": "step",
+      "title": "补 DSH 审批/验收路由与 GH 同步测试 + 全量回归",
+      "criteria": [
+        "sc-tests"
+      ]
+    },
+    {
+      "id": "docs-release",
+      "kind": "step",
+      "title": "文档、git 提交、v0.4.0 发布（npm + GitHub tag/release）",
+      "criteria": [
+        "sc-release"
+      ]
+    },
+    {
+      "id": "goal",
+      "kind": "goal",
+      "title": "目标达成（v0.4.0）",
+      "criteria": []
+    }
+  ],
+  "edges": [
+    { "from": "start", "to": "baseline" },
+    { "from": "baseline", "to": "stage-criteria" },
+    { "from": "stage-criteria", "to": "approval-gate" },
+    { "from": "approval-gate", "to": "dsh-ui" },
+    { "from": "approval-gate", "to": "tests" },
+    { "from": "dsh-ui", "to": "tests" },
+    { "from": "start", "to": "github-graph" },
+    { "from": "github-graph", "to": "team" },
+    { "from": "team", "to": "fish" },
+    { "from": "tests", "to": "docs-release" },
+    { "from": "fish", "to": "docs-release" },
+    { "from": "docs-release", "to": "goal" }
+  ],
+  "routes": []
+}

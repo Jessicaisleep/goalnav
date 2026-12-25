@@ -20,9 +20,16 @@
  */
 
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import {
+  appendAcceptance,
+  buildGraph,
   buildSummary,
+  approvePlan,
   initProject,
+  locateGoalnavProject,
+  replanProject,
   submitPlan,
   appendClaim,
   appendObservation,
@@ -76,15 +83,16 @@ function guard(handler) {
  * 不完全一致，做保守兼容）；最后退回 GOALNAV_ROOT / 进程 cwd。
  */
 function rootOf(args, exec) {
+  const explicit = typeof args.root === 'string' ? args.root.trim() : '';
+  if (explicit !== '') return path.resolve(explicit);
   const candidate =
-    args.root ||
     exec.cwd ||
     exec.workdir ||
     exec.session?.cwd ||
     exec.agent?.cwd ||
     process.env.GOALNAV_ROOT ||
     process.cwd();
-  return path.resolve(String(candidate));
+  return locateGoalnavProject(String(candidate));
 }
 
 const ROOT_PROP = {
@@ -155,6 +163,71 @@ function buildToolDefinitions() {
       }),
     },
     {
+      name: 'goalnav_approve',
+      description:
+        'Approve a plan version as a human decision (defaults to the latest version). Every stage node needs acceptance criteria before the plan is ready; when readiness blockers exist the call returns code VALIDATION with blockers. Claims are refused until the latest plan has a matching approval.',
+      parameters: {
+        type: 'object',
+        properties: {
+          version: { type: 'integer', description: '可选，要批准的计划版本（默认最新版本）。' },
+          id: { type: 'string', description: '可选自定义事件 id。' },
+          root: ROOT_PROP,
+        },
+        required: [],
+      },
+      output: OUTPUT,
+      execute: guard(async (args, exec) => {
+        const root = rootOf(args, exec);
+        const result = approvePlan({
+          root,
+          cwd: exec.cwd ?? process.cwd(),
+          version: args.version,
+          id: args.id,
+          actor: 'human',
+        });
+        return { ok: true, root, ...result, summary: buildSummary({ root, window: 2 }) };
+      }),
+    },
+    {
+      name: 'goalnav_accept',
+      description:
+        'Record a stage acceptance check (passed true/false). Omit criterion to apply the check to every criterion of the node. A failed check marks the stage failed and returns the traceback chain (backward root-cause search + forward re-climb path) across the plan topology.',
+      parameters: {
+        type: 'object',
+        properties: {
+          node: { type: 'string', description: '阶段节点 id。' },
+          criterion: { type: 'string', description: '可选，该节点的某条验收标准 id；省略则整节点检查。' },
+          passed: { type: 'boolean', description: 'true=通过，false=失败。' },
+          cmd: { type: 'string', description: '可选：验证所用的命令。' },
+          note: { type: 'string', description: '可选备注。' },
+          evidence: { type: 'array', items: { type: 'object' }, description: '可选证据指针数组。' },
+          actor: { enum: ['agent', 'human', 'system'], description: '默认 agent。' },
+          member: { type: 'string', description: '可选团队成员 id（如子智能体名），用于团队视图。' },
+          id: { type: 'string', description: '可选自定义事件 id。' },
+          root: ROOT_PROP,
+        },
+        required: ['node', 'passed'],
+      },
+      output: OUTPUT,
+      execute: guard(async (args, exec) => {
+        const root = rootOf(args, exec);
+        const result = appendAcceptance({
+          root,
+          cwd: exec.cwd ?? process.cwd(),
+          node: args.node,
+          criterion: args.criterion,
+          passed: args.passed === true,
+          cmd: args.cmd,
+          note: args.note,
+          evidence: args.evidence ?? [],
+          actor: args.actor ?? 'agent',
+          member: args.member,
+          id: args.id,
+        });
+        return { ok: true, root, ...result, summary: buildSummary({ root, window: 2 }) };
+      }),
+    },
+    {
       name: 'goalnav_claim',
       description:
         'Record a claim of progress on one plan node, with evidence. Prefer file/artifact evidence with sha256 (omitted sha256 is computed from the file), git evidence with a real commit, or test evidence with the exact command. Claims whose evidence does not verify will still be recorded but derive as stale/unverified.',
@@ -170,6 +243,7 @@ function buildToolDefinitions() {
           },
           route: { type: 'string', description: '可选 route id。' },
           actor: { enum: ['agent', 'human', 'system'], description: '默认 agent。' },
+          member: { type: 'string', description: '可选团队成员 id（如子智能体名），用于团队视图。' },
           id: { type: 'string', description: '可选自定义事件 id。' },
           root: ROOT_PROP,
         },
@@ -186,6 +260,7 @@ function buildToolDefinitions() {
           evidence: args.evidence ?? [],
           route: args.route,
           actor: args.actor ?? 'agent',
+          member: args.member,
           id: args.id,
         });
         return {
@@ -209,6 +284,7 @@ function buildToolDefinitions() {
           kind: { type: 'string', description: 'note | discovery | dead-end | test.rerun | ... 默认 note。' },
           data: { type: 'object', description: '可选的结构化数据。' },
           actor: { enum: ['agent', 'human', 'system'], description: '默认 agent。' },
+          member: { type: 'string', description: '可选团队成员 id（如子智能体名），用于团队视图。' },
           id: { type: 'string', description: '可选自定义事件 id。' },
           root: ROOT_PROP,
         },
@@ -225,6 +301,7 @@ function buildToolDefinitions() {
           summary: args.summary,
           data: args.data,
           actor: args.actor ?? 'agent',
+          member: args.member,
           id: args.id,
         });
         return { ok: true, root, observation: result.observation, summary: buildSummary({ root, window: 2 }) };
@@ -303,6 +380,232 @@ function sendJson(response, status, body) {
   response.end(text);
 }
 
+const ASSET_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'assets');
+
+/** Static mascot asset (大肥鱼) for the sidebar progress marker. */
+function handleAssetRequest(request, response, file, contentType) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    sendJson(response, 405, { error: 'method not allowed' });
+    return;
+  }
+  if (!sameOrigin(request)) {
+    sendJson(response, 403, { error: 'cross-origin request refused' });
+    return;
+  }
+  let data;
+  try {
+    data = readFileSync(path.join(ASSET_DIR, file));
+  } catch {
+    sendJson(response, 404, { error: 'asset not found' });
+    return;
+  }
+  response.writeHead(200, {
+    'content-type': contentType,
+    'content-length': String(data.length),
+    'cache-control': 'private, max-age=86400',
+    'x-content-type-options': 'nosniff',
+  });
+  response.end(request.method === 'HEAD' ? undefined : data);
+}
+
+/**
+ * Resolve the project directory a UI request talks to: explicit `root` first,
+ * then `cwd` (the DSH session workspace, which may be a parent of the project),
+ * then the env/default process cwd. Uses the same child-directory discovery
+ * the agent tools use so the sidebar finds `<cwd>/goalnav/` automatically.
+ */
+function routeRoot(rawRoot, rawCwd) {
+  if (typeof rawRoot === 'string' && rawRoot.trim() !== '') return path.resolve(rawRoot.trim());
+  const base =
+    typeof rawCwd === 'string' && rawCwd.trim() !== ''
+      ? rawCwd.trim()
+      : process.env.GOALNAV_ROOT || process.cwd();
+  return locateGoalnavProject(base);
+}
+
+async function readJsonBody(request, limit = 512 * 1024) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request) {
+    const buf = typeof chunk === 'string' ? Buffer.from(chunk) : chunk;
+    size += buf.length;
+    if (size > limit) {
+      const error = new Error('request body too large');
+      error.status = 413;
+      error.code = 'PAYLOAD_TOO_LARGE';
+      throw error;
+    }
+    chunks.push(buf);
+  }
+  const text = Buffer.concat(chunks).toString('utf8');
+  if (text.trim() === '') return {};
+  try {
+    return JSON.parse(text);
+  } catch {
+    const error = new Error('request body is not valid JSON');
+    error.status = 400;
+    error.code = 'BAD_JSON';
+    throw error;
+  }
+}
+
+function errorPayload(error, root) {
+  const code = error instanceof SessionError ? error.code : error?.code === 'PAYLOAD_TOO_LARGE' || error?.code === 'BAD_JSON' ? error.code : 'ERROR';
+  return {
+    ok: false,
+    initialized: code === 'NOT_INITIALIZED' ? false : undefined,
+    root,
+    code,
+    error: error instanceof Error ? error.message : String(error),
+    details: error instanceof SessionError ? error.details : undefined,
+  };
+}
+
+async function handlePlanRequest(request, response) {
+  if (!sameOrigin(request)) {
+    sendJson(response, 403, { ok: false, code: 'FORBIDDEN', error: 'cross-origin request refused' });
+    return;
+  }
+
+  if (request.method === 'GET') {
+    const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+    const root = routeRoot(url.searchParams.get('root'), url.searchParams.get('cwd'));
+    try {
+      const graph = buildGraph({ cwd: path.dirname(root), root, window: 2 });
+      sendJson(response, 200, { ok: true, initialized: true, ...graph });
+    } catch (error) {
+      if (error instanceof SessionError && error.code === 'NOT_INITIALIZED') {
+        sendJson(response, 200, { ok: true, initialized: false, root });
+        return;
+      }
+      sendJson(response, 200, errorPayload(error, root));
+    }
+    return;
+  }
+
+  if (request.method === 'POST') {
+    const contentType = String(request.headers['content-type'] ?? '').toLowerCase();
+    if (!contentType.includes('application/json')) {
+      sendJson(response, 415, { ok: false, code: 'UNSUPPORTED_MEDIA_TYPE', error: 'content-type must be application/json' });
+      return;
+    }
+    let body;
+    try {
+      body = await readJsonBody(request);
+    } catch (error) {
+      sendJson(response, error.status ?? 400, errorPayload(error, undefined));
+      return;
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      sendJson(response, 400, { ok: false, code: 'VALIDATION', error: 'request body must be a JSON object' });
+      return;
+    }
+    const root = routeRoot(body.root, body.cwd);
+    try {
+      const saved = replanProject({
+        cwd: path.dirname(root),
+        root,
+        plan: body.plan,
+        reason: typeof body.reason === 'string' && body.reason.trim() !== '' ? body.reason.trim() : 'edited in DSH sidebar',
+        actor: 'human',
+      });
+      const graph = buildGraph({ cwd: path.dirname(root), root, window: 2 });
+      sendJson(response, 200, {
+        ok: true,
+        initialized: true,
+        ...graph,
+        saved: {
+          previous_version: saved.previous_version,
+          diff: saved.diff,
+          warnings: saved.warnings,
+        },
+      });
+    } catch (error) {
+      const code = error instanceof SessionError ? error.code : 'ERROR';
+      const status = code === 'VALIDATION' || code === 'USAGE' ? 400 : code === 'NOT_INITIALIZED' ? 404 : 500;
+      sendJson(response, status, errorPayload(error, root));
+    }
+    return;
+  }
+
+  sendJson(response, 405, { ok: false, code: 'METHOD_NOT_ALLOWED', error: 'method not allowed' });
+}
+
+/**
+ * Human decisions from the sidebar: approve the latest/latest-typed plan
+ * version, or record a stage acceptance check. Both append events and return
+ * the fresh graph payload so the UI can re-render without a second request.
+ */
+async function handleDecisionRequest(request, response, kind) {
+  if (!sameOrigin(request)) {
+    sendJson(response, 403, { ok: false, code: 'FORBIDDEN', error: 'cross-origin request refused' });
+    return;
+  }
+  if (request.method !== 'POST') {
+    sendJson(response, 405, { ok: false, code: 'METHOD_NOT_ALLOWED', error: 'method not allowed' });
+    return;
+  }
+  const contentType = String(request.headers['content-type'] ?? '').toLowerCase();
+  if (!contentType.includes('application/json')) {
+    sendJson(response, 415, { ok: false, code: 'UNSUPPORTED_MEDIA_TYPE', error: 'content-type must be application/json' });
+    return;
+  }
+  let body;
+  try {
+    body = await readJsonBody(request);
+  } catch (error) {
+    sendJson(response, error.status ?? 400, errorPayload(error, undefined));
+    return;
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    sendJson(response, 400, { ok: false, code: 'VALIDATION', error: 'request body must be a JSON object' });
+    return;
+  }
+  const root = routeRoot(body.root, body.cwd);
+  try {
+    let decision;
+    if (kind === 'approve') {
+      const res = approvePlan({
+        cwd: path.dirname(root),
+        root,
+        version: body.version,
+        id: typeof body.id === 'string' && body.id.trim() !== '' ? body.id.trim() : undefined,
+      });
+      decision = {
+        approved: res.approved,
+        already: res.already,
+        version: res.version,
+        sha256: res.sha256,
+        approved_at: res.approved_at,
+      };
+    } else {
+      const res = appendAcceptance({
+        cwd: path.dirname(root),
+        root,
+        node: body.node,
+        criterion: body.criterion,
+        passed: body.passed,
+        cmd: body.cmd,
+        note: body.note,
+        actor: 'human',
+        id: typeof body.id === 'string' && body.id.trim() !== '' ? body.id.trim() : undefined,
+      });
+      decision = {
+        check: res.check,
+        nodeStatus: res.nodeStatus,
+        acceptance: res.acceptance,
+        traceback: res.traceback,
+      };
+    }
+    const graph = buildGraph({ cwd: path.dirname(root), root, window: 2 });
+    sendJson(response, 200, { ok: true, initialized: true, ...graph, decision });
+  } catch (error) {
+    const code = error instanceof SessionError ? error.code : 'ERROR';
+    const status = code === 'VALIDATION' || code === 'USAGE' ? 400 : code === 'NOT_INITIALIZED' ? 404 : 500;
+    sendJson(response, status, errorPayload(error, root));
+  }
+}
+
 /* ── 宿主入口 ───────────────────────────────────────────────────────────── */
 
 export function apply(ctx) {
@@ -346,10 +649,7 @@ export function apply(ctx) {
             return;
           }
           const url = new URL(request.url ?? '/', 'http://127.0.0.1');
-          const raw = url.searchParams.get('root');
-          const root = raw && raw.trim() !== ''
-            ? path.resolve(raw)
-            : path.resolve(process.env.GOALNAV_ROOT || process.cwd());
+          const root = routeRoot(url.searchParams.get('root'), url.searchParams.get('cwd'));
           try {
             const summary = buildSummary({ root, window: 2 });
             sendJson(response, 200, { ok: true, initialized: true, root, summary });
@@ -368,14 +668,36 @@ export function apply(ctx) {
           }
         },
       });
-      console.log('[dsh-goalnav] mounted GET /goalnav/summary');
+      const disposePlan = webServer.register({
+        kind: 'exact',
+        path: '/goalnav/plan',
+        handler: handlePlanRequest,
+      });
+      const disposeApprove = webServer.register({
+        kind: 'exact',
+        path: '/goalnav/approve',
+        handler: (request, response) => handleDecisionRequest(request, response, 'approve'),
+      });
+      const disposeAccept = webServer.register({
+        kind: 'exact',
+        path: '/goalnav/accept',
+        handler: (request, response) => handleDecisionRequest(request, response, 'accept'),
+      });
+      const disposeAsset = webServer.register({
+        kind: 'exact',
+        path: '/goalnav/asset/dafeiyu',
+        handler: (request, response) => handleAssetRequest(request, response, 'dafeiyu-work.gif', 'image/gif'),
+      });
+      console.log('[dsh-goalnav] mounted GET /goalnav/summary, GET|POST /goalnav/plan, POST /goalnav/approve, POST /goalnav/accept, GET /goalnav/asset/dafeiyu');
       return () => {
-        try {
-          dispose?.();
-        } catch {
-          /* 已释放 */
+        for (const dispose of [dispose, disposePlan, disposeApprove, disposeAccept, disposeAsset]) {
+          try {
+            dispose?.();
+          } catch {
+            /* 已释放 */
+          }
         }
       };
-    }, 'dsh-goalnav: summary route');
+    }, 'dsh-goalnav: http routes');
   });
 }

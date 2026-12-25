@@ -322,3 +322,9 @@
 - 可复用的点：终评脚本把「评测指标 + 校准」放一份报告并同时算 Wilson 区间，能诚实表达小样本限制；demo-30s 作为端到端可复现演示，不需要额外依赖即可 3 秒跑完。
 - 遗留风险：合成集 P/R 点估计 100% 但 Wilson 下界 78.5% 低于 85%；误停上界 7.9% 高于 5%；Brier 仅 6 对且 5 对来自演示；真实用户 0/3 → 不能作为 go 依据。
 - W9/后续第一件事：按 `docs/go-no-go.md` 的 2 周时间盒招募 ≥3 pilot（DSH/Claude Code）连续使用 ≥2 周，收集真实任务、预测对与人工复核 verdict，再复评（未达成则按 §9 Kill criterion 3 转向或结束）。
+
+## 2026-12-25 · 扩展 v0.4.0（W8 之后）
+
+- 做了什么：① 阶段验收标准归属（goal `success_criteria` + 阶段节点 `criteria`，`UNREFERENCED_CRITERION`/`STAGE_NO_CRITERIA`/`NO_PLAN` 阻断项）+ `approval` 事件绑定 `plan.version+sha256` + `acceptance` 事件 + `traceback.chains`（backward 逆依赖找根因 / forward 根因到终点最少重验路径），CLI `approve`/`accept`、MCP `goalnav_approve`/`goalnav_accept`、DSH 工具与路由 `POST /goalnav/approve`、`POST /goalnav/accept` 全部接入，claim/accept 在未批准时被 `APPROVAL_REQUIRED` 门禁拒绝；② DSH 右侧栏 GoalNav 拓扑编辑器（`sidebarRightTabs` + `slots`，节点/边增删改、拖动反转边、分支），`GET/POST /goalnav/plan`（sameOrigin、1MB 限制）；③ 团队可视化：事件 `member` 字段（claim/observe/acceptance，缺省回退 actor），`deriveTeam` 团队条 + 节点成员徽章 + 大肥鱼 GIF 工位（`/goalnav/asset/dafeiyu`）；④ GitHub Issues 同步：`src/core/github-plan.js` 纯函数 + `scripts/github-sync.mjs`，v0.4.0 的 10 节点已同步为 `Jessicaisleep/goalnav` Issue #1–#10（sub-issues、blocked_by 依赖、Mermaid 拓扑）。README、`docs/github-issues.md`、`src/adapters/dsh/assets/NOTICE.md`、`周计划.md` 更新；版本 0.4.0。
+- 怎么验证：`node --test` → 158 tests / 158 pass / 0 fail；`npm run smoke` → 11/11；`tests/dsh.test.js` 覆盖 5 条路由（含 asset same-origin 限制）与 client 纯函数；`tests/github-plan.test.js` 纯函数；`tests/team.test.js` 团队/失败倒查；GitHub 同步实测 issue 数与依赖已写入。
+- 阻塞：DSH 桌面对自身窗口的输入操作返回 `HOST_INPUT_DENIED`，因此侧栏真机点击验收未能自动化完成（只能提供单元测试与路由级验证）；真实 DSH 页面打开后的渲染截图仍需人工/允许的输入通道确认。

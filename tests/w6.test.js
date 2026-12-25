@@ -387,11 +387,12 @@ test('direct adjudicate: unreachable route gives route-level attribution and sug
   // Remove the edge that lets node n4 reach the goal in-memory and derive state on a
   // dead-end variant: reuse the w6 fixture's graph shape via a plan written to disk.
   const plan = demoPlan();
-  plan.nodes.push({ id: 'dead', kind: 'step', title: 'dead', criteria: [] });
+  plan.nodes.push({ id: 'dead', kind: 'step', title: 'dead', criteria: ['sc1'] });
   plan.edges.push({ from: 'n1', to: 'dead' });
   const file = path.join(cwd, 'deadplan.json');
   writeFileSync(file, JSON.stringify(plan), 'utf8');
   assert.equal(cli(['plan', 'import', file], cwd).status, 0);
+  assert.equal(cli(['approve', '--now', NOW], cwd).status, 0);
   const claim = cli(['claim', '--node', 'dead', '--text', '探索', '--now', NOW], cwd);
   assert.equal(claim.status, 0, claim.stderr);
   const res = adjudicate({ root: nav, cwd, now: NOW });

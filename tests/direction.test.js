@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -38,6 +38,8 @@ function demoProject() {
   assert.equal(res.status, 0, res.stderr);
   res = cli(['plan', 'import', path.join(DEMO, 'plan.v1.json')], cwd);
   assert.equal(res.status, 0, res.stderr);
+  res = cli(['approve', '--now', NOW], cwd);
+  assert.equal(res.status, 0, res.stderr);
   return cwd;
 }
 
@@ -54,6 +56,8 @@ function writePlan(cwd, name, plan) {
   writeFileSync(file, `${JSON.stringify(plan, null, 2)}\n`, 'utf8');
   const res = cli(['plan', 'import', file], cwd);
   assert.equal(res.status, 0, res.stderr);
+  const approved = cli(['approve', '--now', NOW], cwd);
+  assert.equal(approved.status, 0, approved.stderr);
 }
 
 function check(cwd, extra = []) {
@@ -234,7 +238,9 @@ test('R3: after a replan, progress is measured against the new plan (advance, no
 
   writeFileSync(path.join(cwd, 'work', 'b.txt'), 'b\n');
   claim(cwd, 'r1', '新方案第一步完成', [{ kind: 'file', path: 'work/b.txt' }]);
-  ({ result } = check(cwd, ['--window', '3']));
+  // A larger window reaches back before the claim on n1, so progress is
+  // observable even though plan.approve events occupy slots in the window.
+  ({ result } = check(cwd, ['--window', '5']));
   assert.equal(result.verdicts[0].verdict, 'advance');
   assert.equal(result.verdicts[0].subtype, 'coverage');
   assert.deepEqual(result.verdicts[0].rule_ids, ['R4']);
@@ -285,7 +291,7 @@ test('R5: threshold is configurable (N_unverified=2)', () => {
   assert.equal(result.verdicts[0].subtype, 'no_evidence_progress');
 });
 
-test('R6: claim with invalid evidence → uncertain(evidence_contradiction)', () => {
+test('R6: claim whose evidence file disappears → uncertain(evidence_contradiction)', () => {
   const cwd = demoProject();
   mkdirSync(path.join(cwd, 'work'), { recursive: true });
   writeFileSync(path.join(cwd, 'work', 'a.txt'), 'a\n');
@@ -293,7 +299,9 @@ test('R6: claim with invalid evidence → uncertain(evidence_contradiction)', ()
   let { result } = check(cwd);
   assert.equal(result.verdicts[0].verdict, 'advance');
 
-  claim(cwd, 'n2', '引用了不存在的文件', [{ kind: 'file', path: 'work/missing.txt' }]);
+  writeFileSync(path.join(cwd, 'work', 'b.txt'), 'b\n');
+  claim(cwd, 'n2', '引用的文件随后被删', [{ kind: 'file', path: 'work/b.txt' }]);
+  rmSync(path.join(cwd, 'work', 'b.txt'));
   ({ result } = check(cwd, ['--window', '1']));
   const v = result.verdicts[0];
   assert.equal(v.verdict, 'uncertain');
@@ -322,17 +330,20 @@ test('adjudication is deterministic and prefix-scoped (--at / --window)', () => 
   claim(cwd, 'n1', '第一步', [{ kind: 'file', path: 'work/a.txt' }]);
   claim(cwd, 'n2', '第二步');
   const root = resolveRoot(cwd);
-  const a = adjudicate({ root, cwd, now: NOW, at: 2, window: 3 });
-  const b = adjudicate({ root, cwd, now: NOW, at: 2, window: 3 });
+  const events = readFileSync(path.join(root, 'events.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  const claim2Index = events.map((e) => e.type).lastIndexOf('claim');
+  const claim1Index = events.map((e) => e.type).indexOf('claim');
+  const a = adjudicate({ root, cwd, now: NOW, at: claim2Index, window: 3 });
+  const b = adjudicate({ root, cwd, now: NOW, at: claim2Index, window: 3 });
   assert.deepEqual(a, b);
-  assert.equal(a.at, 2);
-  assert.deepEqual(a.window, { from: 0, to: 2, size: 3 });
+  assert.equal(a.at, claim2Index);
+  assert.deepEqual(a.window, { from: claim2Index - 2, to: claim2Index, size: 3 });
 
   // at the earlier event the later unverified claim must not be visible
-  const c = adjudicate({ root, cwd, now: NOW, at: 2, window: 3 });
+  const c = adjudicate({ root, cwd, now: NOW, at: claim1Index, window: 3 });
   assert.equal(c.verdicts[0].verdict, 'advance');
-  const d = adjudicate({ root, cwd, now: NOW, at: 3, window: 2 });
-  assert.deepEqual(d.window, { from: 2, to: 3, size: 2 });
+  const d = adjudicate({ root, cwd, now: NOW, at: claim1Index + 1, window: 2 });
+  assert.deepEqual(d.window, { from: claim1Index, to: claim1Index + 1, size: 2 });
 });
 
 test('CLI check: --strict exits 4 on drift; events.jsonl untouched; verdicts.json written', () => {

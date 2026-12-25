@@ -35,8 +35,11 @@ import { renderHtml } from './view/render.js';
 import {
   addRoute,
   addRoutes,
+  appendAcceptance,
+  appendClaim,
   appendOutcome,
   appendPrediction,
+  approvePlan,
   buildSummary,
   calibrate,
   listRoutes,
@@ -70,6 +73,7 @@ Commands:
   plan      Validate, import or generate routes (plan validate | plan import | plan route)
   route     Manage candidate routes (route add | route list | route select)
   claim     Append a progress claim bound to evidence
+  accept    Record a stage acceptance check (--node --criterion --pass|--fail)
   observe   Append an observation event (off-plan when node is missing/unknown)
   anchor    Bind a plan node to a git commit
   approve   Human sign-off on the latest imported plan version
@@ -673,6 +677,7 @@ function cmdClaim(argv) {
     evidence: { type: 'string', multiple: true },
     route: { type: 'string' },
     actor: { type: 'string' },
+    member: { type: 'string' },
     id: { type: 'string' },
     now: { type: 'string' },
   });
@@ -685,47 +690,25 @@ function cmdClaim(argv) {
   }
   const cwd = process.cwd();
   const root = resolveRoot(cwd);
-  const goal = readGoal(root);
-  if (!goal) throw new CliError('not initialized: run "goalnav init ..." first', EXIT.USAGE);
-  const plan = readLatestPlan(root);
-  if (!plan) {
-    throw new CliError('no plan imported: run "goalnav plan import <plan.json>" first', EXIT.USAGE);
+  let result;
+  try {
+    result = appendClaim({
+      cwd,
+      root,
+      node,
+      text,
+      evidence: parseEvidenceInputs(parsed.values.evidence),
+      route,
+      actor: parsed.values.actor ?? 'agent',
+      member: parsed.values.member,
+      id: parsed.values.id,
+      now: parsed.values.now ?? new Date().toISOString(),
+    });
+  } catch (err) {
+    throw asCliError(err);
   }
-
-  const knownNodes = plan.nodes.map((n) => n.id);
-  if (!knownNodes.includes(node)) {
-    throw new CliError(`unknown node "${node}" in plan v${plan.version} (known: ${knownNodes.join(', ')})`, EXIT.VALIDATION);
-  }
-  const knownRoutes = plan.routes.map((r) => r.id);
-  if (route !== undefined && !knownRoutes.includes(route)) {
-    throw new CliError(`unknown route "${route}" (known: ${knownRoutes.join(', ')})`, EXIT.VALIDATION);
-  }
-
-  const evidence = snapshotEvidence(parseEvidenceInputs(parsed.values.evidence), cwd);
-  const actor = parsed.values.actor ?? 'agent';
-  const ts = parsed.values.now ?? new Date().toISOString();
-  const draft = {
-    type: 'claim',
-    ts,
-    node,
-    text,
-    evidence,
-    ...(route !== undefined ? { route } : {}),
-    actor,
-    ...(parsed.values.id !== undefined ? { id: parsed.values.id } : {}),
-  };
-  const checked = ClaimEventSchema.safeParse(draft);
-  if (!checked.success) {
-    const detail = checked.error.issues
-      .map((issue) => `[${issue.params?.code ?? issue.code}] ${issue.path.join('.') || '(root)'}: ${issue.message}`)
-      .join('; ');
-    throw new CliError(`invalid claim: ${detail}`, EXIT.VALIDATION);
-  }
-
-  appendEvent(root, checked.data);
-  const state = deriveAndPersist(root, { now: ts });
-  const claim = state.claims.at(-1);
-  process.stdout.write(`claim ${claim.id} on node "${node}": ${claim.status}\n`);
+  const claim = result.claim;
+  process.stdout.write(`claim ${claim?.id ?? '?'} on node "${node}": ${claim?.status ?? 'unknown'}\n`);
   if (claim.evidence.length === 0) {
     process.stdout.write('  (no evidence)\n');
   } else {
@@ -734,7 +717,7 @@ function cmdClaim(argv) {
       process.stdout.write(`  ${ev.kind} ${target ?? '-'} — ${ev.status} (${ev.detail})\n`);
     }
   }
-  process.stdout.write(`node "${node}": ${state.nodes[node] ?? 'offplan'}\n`);
+  process.stdout.write(`node "${node}": ${result.nodeStatus ?? 'unknown'}\n`);
   return EXIT.OK;
 }
 
@@ -873,6 +856,7 @@ function cmdObserve(argv) {
     text: { type: 'string' },
     data: { type: 'string' },
     actor: { type: 'string' },
+    member: { type: 'string' },
     id: { type: 'string' },
     now: { type: 'string' },
   });
@@ -905,6 +889,7 @@ function cmdObserve(argv) {
     kind: parsed.values.kind ?? 'note',
     summary,
     actor: parsed.values.actor ?? 'agent',
+    ...(parsed.values.member !== undefined ? { member: parsed.values.member } : {}),
     ...(parsed.values.node !== undefined ? { node: parsed.values.node } : {}),
     ...(data !== undefined ? { data } : {}),
     ...(parsed.values.id !== undefined ? { id: parsed.values.id } : {}),
@@ -981,45 +966,89 @@ function cmdApprove(argv) {
   });
   const cwd = process.cwd();
   const root = resolveRoot(cwd);
-  const goal = readGoal(root);
-  if (!goal) throw new CliError('not initialized: run "goalnav init ..." first', EXIT.USAGE);
-  let plan;
-  if (parsed.values.version !== undefined) {
-    const version = Number(parsed.values.version);
-    if (!Number.isInteger(version) || version < 1) {
-      throw new CliError('--version must be a positive integer', EXIT.USAGE);
-    }
-    plan = readPlanVersion(root, version);
-    if (!plan) throw new CliError(`plan v${version} not found`, EXIT.VALIDATION);
-  } else {
-    plan = readLatestPlan(root);
-    if (!plan) throw new CliError('no plan imported: run "goalnav plan import <plan.json>" first', EXIT.USAGE);
+  let result;
+  try {
+    result = approvePlan({
+      cwd,
+      root,
+      version: parsed.values.version,
+      id: parsed.values.id,
+      now: parsed.values.now ?? new Date().toISOString(),
+    });
+  } catch (err) {
+    throw asCliError(err);
   }
-  const file = path.join(root, `plan.v${plan.version}.json`);
-  const sha256 = sha256Text(readFileSync(file, 'utf8'));
-  const existing = readEvents(root).find(
-    (ev) => ev && ev.type === 'plan.approve' && ev.version === plan.version && ev.sha256 === sha256,
-  );
-  if (existing) {
-    process.stdout.write(`plan v${plan.version} already approved${existing.ts ? ` at ${existing.ts}` : ''}\n`);
+  if (result.already) {
+    process.stdout.write(`already approved plan v${result.version}${result.approved_at ? ` at ${result.approved_at}` : ''}\n`);
+  } else {
+    process.stdout.write(`approved plan v${result.version} (sha256 ${result.sha256.slice(0, 12)}…)\n`);
+  }
+  return EXIT.OK;
+}
+
+// --------------------------------------------------------------- accept -----
+
+function cmdAccept(argv) {
+  const parsed = parse(argv, {
+    node: { type: 'string' },
+    criterion: { type: 'string' },
+    pass: { type: 'boolean' },
+    fail: { type: 'boolean' },
+    cmd: { type: 'string' },
+    note: { type: 'string' },
+    evidence: { type: 'string', multiple: true },
+    actor: { type: 'string' },
+    member: { type: 'string' },
+    id: { type: 'string' },
+    now: { type: 'string' },
+    json: { type: 'boolean' },
+  });
+  const { node, criterion } = parsed.values;
+  let passed;
+  if (parsed.values.pass === true && parsed.values.fail !== true) passed = true;
+  else if (parsed.values.fail === true && parsed.values.pass !== true) passed = false;
+  if (!node || passed === undefined) {
+    throw new CliError(
+      'usage: goalnav accept --node <id> [--criterion <id>] --pass|--fail [--cmd "<check>"] [--note "<why>"] [--evidence <json>]...',
+      EXIT.USAGE,
+    );
+  }
+  const cwd = process.cwd();
+  const root = resolveRoot(cwd);
+  let result;
+  try {
+    result = appendAcceptance({
+      cwd,
+      root,
+      node,
+      criterion,
+      passed,
+      cmd: parsed.values.cmd,
+      note: parsed.values.note,
+      evidence: parseEvidenceInputs(parsed.values.evidence),
+      actor: parsed.values.actor ?? 'agent',
+      member: parsed.values.member,
+      id: parsed.values.id,
+      now: parsed.values.now ?? new Date().toISOString(),
+    });
+  } catch (err) {
+    throw asCliError(err);
+  }
+  if (parsed.values.json) {
+    process.stdout.write(
+      `${JSON.stringify({ check: result.check, nodeStatus: result.nodeStatus, acceptance: result.acceptance, traceback: result.traceback }, null, 2)}\n`,
+    );
     return EXIT.OK;
   }
-  const ts = parsed.values.now ?? new Date().toISOString();
-  const draft = {
-    type: 'plan.approve',
-    ts,
-    version: plan.version,
-    sha256,
-    actor: 'human',
-    ...(parsed.values.id !== undefined ? { id: parsed.values.id } : {}),
-  };
-  const checked = PlanApproveEventSchema.safeParse(draft);
-  if (!checked.success) {
-    throw new CliError(`invalid approval: ${zodIssues(checked.error)}`, EXIT.VALIDATION);
+  const label = criterion ? `${node} [${criterion}]` : node;
+  process.stdout.write(`acceptance ${label}: ${passed ? 'passed' : 'failed'} (node "${node}": ${result.nodeStatus})\n`);
+  if (criterion === undefined) process.stdout.write('(node-wide check: applies to every criterion of the node)\n');
+  for (const chain of result.traceback?.chains ?? []) {
+    if (chain.failed_node !== node) continue;
+    process.stdout.write(`traceback from "${chain.failed_node}" -> ${chain.root_cause.node} (${chain.root_cause.reason})\n`);
+    process.stdout.write(`  backward:  ${chain.backward.map((s) => `${s.node}:${s.reason}`).join(' <- ')}\n`);
+    process.stdout.write(`  re-climb:  ${chain.forward.map((s) => s.node).join(' -> ')}\n`);
   }
-  appendEvent(root, checked.data);
-  deriveAndPersist(root, { now: ts });
-  process.stdout.write(`approved plan v${plan.version} (sha256 ${sha256.slice(0, 12)}…)\n`);
   return EXIT.OK;
 }
 
@@ -1433,6 +1462,7 @@ const COMMANDS = {
   plan: cmdPlan,
   route: cmdRoute,
   claim: cmdClaim,
+  accept: cmdAccept,
   observe: cmdObserve,
   anchor: cmdAnchor,
   approve: cmdApprove,
