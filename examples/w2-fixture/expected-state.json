@@ -254,6 +254,9 @@
     "anchor": 0
   },
   "plan_approved": null,
+  "replan_history": [],
+  "predictions": [],
+  "outcomes": [],
   "verdicts": [],
   "counts": {
     "pending": 2,

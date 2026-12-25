@@ -35,12 +35,18 @@ import { renderHtml } from './view/render.js';
 import {
   addRoute,
   addRoutes,
+  appendOutcome,
+  appendPrediction,
   buildSummary,
+  calibrate,
   listRoutes,
+  planDiff,
   projectRoot,
+  replanProject,
   selectRoute,
   SessionError,
 } from './core/session.js';
+import { formatDiffText } from './core/replan.js';
 import {
   generateRouteSkeletons,
   requestRoutesFromLlm,
@@ -71,6 +77,11 @@ Commands:
   replay    Rebuild state as of an event index (--at <eventIndex>)
   serve     Read-only local UI with live reload (127.0.0.1:3199)
   check     Adjudicate direction: advance | detour | drift | uncertain
+  replan    Import a replanned version (keeps old plan.vN.json + diff view)
+  diff      Show the structural diff between two stored plan versions
+  predict   Record a route success prediction (p in [0,1]) for calibration
+  outcome   Record an observed route outcome (success true|false)
+  calibrate Show prediction calibration (Brier score, reliability buckets)
   mcp       Start the stdio MCP server (for Claude Code / other MCP clients)
   hook      Print agent context for hooks (hook context [--root <dir>])
 
@@ -107,6 +118,16 @@ export function readJsonFile(file, label = 'file') {
     return JSON.parse(text);
   } catch (err) {
     throw new CliError(`${label} "${file}" is not valid JSON: ${err.message}`, EXIT.VALIDATION);
+  }
+}
+
+/** Parse an inline JSON option value (e.g. --cost '{"steps":{"min":1,"max":2},...}'). */
+function parseJsonOption(value, label) {
+  if (value === undefined) return undefined;
+  try {
+    return JSON.parse(value);
+  } catch (err) {
+    throw new CliError(`--${label} must be valid JSON: ${err.message}`, EXIT.VALIDATION);
   }
 }
 
@@ -1086,6 +1107,171 @@ function cmdCheck(argv) {
   return EXIT.OK;
 }
 
+function cmdReplan(argv) {
+  const parsed = parse(argv, {
+    reason: { type: 'string' },
+    actor: { type: 'string' },
+    now: { type: 'string' },
+    json: { type: 'boolean', default: false },
+  });
+  const file = parsed.positionals[0];
+  if (!file) throw new CliError('usage: goalnav replan <plan-file> [--reason <text>] [--actor agent|human] [--now <iso>] [--json]', EXIT.USAGE);
+  const plan = readJsonFile(path.resolve(process.cwd(), file), 'plan file');
+  let result;
+  try {
+    result = replanProject({ cwd: process.cwd(), plan, reason: parsed.values.reason, actor: parsed.values.actor ?? 'agent', now: parsed.values.now });
+  } catch (err) {
+    throw asCliError(err);
+  }
+  if (parsed.values.json) {
+    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  } else {
+    const lines = [formatDiffText(result.diff)];
+    lines.push(
+      `replan recorded: plan v${result.plan.version} imported (previous v${result.previous_version}); ${result.state.progress.covered}/${result.state.progress.required} required criteria covered (${result.state.progress.percent}%).`,
+    );
+    if (parsed.values.reason) lines.push(`reason: ${parsed.values.reason}`);
+    process.stdout.write(`${lines.join('\n')}\n`);
+  }
+  return EXIT.OK;
+}
+
+function cmdDiff(argv) {
+  const parsed = parse(argv, {
+    from: { type: 'string' },
+    to: { type: 'string' },
+    json: { type: 'boolean', default: false },
+  });
+  let result;
+  try {
+    result = planDiff({ cwd: process.cwd(), from: parsed.values.from, to: parsed.values.to });
+  } catch (err) {
+    throw asCliError(err);
+  }
+  if (parsed.values.json) process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  else process.stdout.write(`${formatDiffText(result.diff)}\n`);
+  return EXIT.OK;
+}
+
+function cmdPredict(argv) {
+  const parsed = parse(argv, {
+    route: { type: 'string' },
+    p: { type: 'string' },
+    cost: { type: 'string' },
+    validation: { type: 'string' },
+    note: { type: 'string' },
+    id: { type: 'string' },
+    actor: { type: 'string' },
+    now: { type: 'string' },
+    json: { type: 'boolean', default: false },
+  });
+  if (parsed.values.route === undefined || parsed.values.p === undefined) {
+    throw new CliError('usage: goalnav predict --route <id> --p <0..1> [--cost <text>] [--validation <text>] [--note <text>] [--json]', EXIT.USAGE);
+  }
+  const p = Number(parsed.values.p);
+  let result;
+  try {
+    result = appendPrediction({
+      cwd: process.cwd(),
+      route: parsed.values.route,
+      p,
+      cost: parseJsonOption(parsed.values.cost, 'cost'),
+      validation: parsed.values.validation,
+      note: parsed.values.note,
+      id: parsed.values.id,
+      actor: parsed.values.actor ?? 'agent',
+      now: parsed.values.now,
+    });
+  } catch (err) {
+    throw asCliError(err);
+  }
+  if (parsed.values.json) process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  else {
+    process.stdout.write(
+      `prediction recorded: route ${result.prediction.route} p=${result.prediction.p}${result.prediction.id ? ` (${result.prediction.id})` : ''}\n`,
+    );
+  }
+  return EXIT.OK;
+}
+
+function cmdOutcome(argv) {
+  const parsed = parse(argv, {
+    route: { type: 'string' },
+    success: { type: 'string' },
+    'prediction-id': { type: 'string' },
+    cost: { type: 'string' },
+    note: { type: 'string' },
+    id: { type: 'string' },
+    actor: { type: 'string' },
+    now: { type: 'string' },
+    json: { type: 'boolean', default: false },
+  });
+  if (parsed.values.route === undefined || parsed.values.success === undefined) {
+    throw new CliError('usage: goalnav outcome --route <id> --success true|false [--prediction-id <id>] [--note <text>] [--json]', EXIT.USAGE);
+  }
+  if (parsed.values.success !== 'true' && parsed.values.success !== 'false') {
+    throw new CliError('outcome --success must be "true" or "false"', EXIT.USAGE);
+  }
+  let result;
+  try {
+    result = appendOutcome({
+      cwd: process.cwd(),
+      route: parsed.values.route,
+      success: parsed.values.success === 'true',
+      prediction_id: parsed.values['prediction-id'],
+      cost: parseJsonOption(parsed.values.cost, 'cost'),
+      note: parsed.values.note,
+      id: parsed.values.id,
+      actor: parsed.values.actor ?? 'agent',
+      now: parsed.values.now,
+    });
+  } catch (err) {
+    throw asCliError(err);
+  }
+  if (parsed.values.json) process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  else {
+    process.stdout.write(
+      `outcome recorded: route ${result.outcome.route} success=${result.outcome.success}${result.outcome.prediction_id ? ` (prediction ${result.outcome.prediction_id})` : ''}\n`,
+    );
+  }
+  return EXIT.OK;
+}
+
+function formatCalibrationText(result) {
+  const lines = [];
+  lines.push(`predictions: ${result.n_predictions} · outcomes: ${result.n_outcomes} · pairs: ${result.n_pairs}`);
+  if (result.n_pairs > 0) {
+    lines.push(`Brier: ${result.brier.toFixed(4)} · mean p: ${result.mean_p.toFixed(3)} · mean outcome: ${result.mean_outcome.toFixed(3)} · accuracy @0.5: ${result.accuracy.toFixed(3)}`);
+  } else {
+    lines.push('Brier: n/a (no paired prediction/outcome yet)');
+  }
+  if (result.unmatched_predictions > 0 || result.unmatched_outcomes > 0) {
+    lines.push(`unmatched: ${result.unmatched_predictions} prediction(s), ${result.unmatched_outcomes} outcome(s)`);
+  }
+  for (const [route, stat] of Object.entries(result.by_route ?? {})) {
+    lines.push(`  route ${route}: n=${stat.n} brier=${stat.brier.toFixed(4)}`);
+  }
+  for (const b of result.buckets ?? []) {
+    if (b.n > 0) lines.push(`  bucket ${b.range}: n=${b.n} mean_p=${b.mean_p.toFixed(3)} mean_outcome=${b.mean_outcome.toFixed(3)}`);
+  }
+  return lines.join('\n');
+}
+
+function cmdCalibrate(argv) {
+  const parsed = parse(argv, {
+    json: { type: 'boolean', default: false },
+  });
+  let result;
+  try {
+    result = calibrate({ cwd: process.cwd() });
+  } catch (err) {
+    throw asCliError(err);
+  }
+  if (parsed.values.json) process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  else process.stdout.write(`${formatCalibrationText(result)}\n`);
+  return EXIT.OK;
+}
+
 async function cmdMcp(argv) {
   const parsed = parse(argv, {
     root: { type: 'string' },
@@ -1157,6 +1343,11 @@ const COMMANDS = {
   replay: cmdReplay,
   serve: cmdServe,
   check: cmdCheck,
+  replan: cmdReplan,
+  diff: cmdDiff,
+  predict: cmdPredict,
+  outcome: cmdOutcome,
+  calibrate: cmdCalibrate,
   mcp: cmdMcp,
   hook: cmdHook,
 };

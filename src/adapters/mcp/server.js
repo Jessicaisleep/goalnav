@@ -8,8 +8,12 @@ import {
   SessionError,
   appendClaim,
   appendObservation,
+  appendOutcome,
+  appendPrediction,
   buildSummary,
+  calibrate,
   initProject,
+  replanProject,
   submitPlan,
 } from '../../core/session.js';
 
@@ -174,6 +178,91 @@ export function createGoalnavServer({ defaultRoot } = {}) {
     guard(async (args) => {
       const { root, cwd } = resolveArgs(args);
       return submitPlan({ cwd, root, plan: args.plan });
+    }),
+  );
+
+  server.registerTool(
+    'goalnav_replan',
+    {
+      title: 'Replan (new plan version + replan event)',
+      description:
+        'Validate and store the next plan version, append a replan event (old plan.vN.json files stay on disk) and return the structural diff against the previous version.',
+      inputSchema: {
+        plan: planInput.describe('Replacement plan (nodes, edges, routes).'),
+        reason: z.string().optional().describe('Why the plan changed.'),
+        actor: z.enum(['agent', 'human', 'system']).optional(),
+        root: rootArg,
+      },
+    },
+    guard(async (args) => {
+      const { root, cwd } = resolveArgs(args);
+      return replanProject({ cwd, root, plan: args.plan, reason: args.reason, actor: args.actor ?? 'agent' });
+    }),
+  );
+
+  const costInput = z
+    .object({
+      steps: z.object({ min: z.number().nonnegative(), max: z.number().nonnegative() }),
+      tokens: z.object({ min: z.number().nonnegative(), max: z.number().nonnegative() }),
+      time: z.object({ min: z.number().nonnegative(), max: z.number().nonnegative() }),
+    })
+    .strict();
+
+  server.registerTool(
+    'goalnav_predict',
+    {
+      title: 'Record a route success prediction',
+      description:
+        'Record a prediction event: probability p (0-1) that route succeeds before the outcome is known, plus optional cost estimate and validation method. Outcomes pair by prediction id or the latest prediction of the same route.',
+      inputSchema: {
+        route: z.string().min(1).describe('Route id from the current plan.'),
+        p: z.number().min(0).max(1).describe('Predicted probability of success.'),
+        cost: costInput.optional().describe('Promised cost range {steps, tokens, time}.'),
+        validation: z.string().optional().describe('How success will be judged.'),
+        note: z.string().optional(),
+        id: z.string().optional(),
+        actor: z.enum(['agent', 'human', 'system']).optional(),
+        root: rootArg,
+      },
+    },
+    guard(async (args) => {
+      const { root, cwd } = resolveArgs(args);
+      return appendPrediction({ cwd, root, ...args, actor: args.actor ?? 'agent' });
+    }),
+  );
+
+  server.registerTool(
+    'goalnav_outcome',
+    {
+      title: 'Record a route outcome',
+      description: 'Record the observed result of taking a route (success true/false); pairs with a prediction for calibration.',
+      inputSchema: {
+        route: z.string().min(1).describe('Route id from the current plan.'),
+        success: z.boolean(),
+        prediction_id: z.string().optional(),
+        cost: costInput.optional(),
+        note: z.string().optional(),
+        id: z.string().optional(),
+        actor: z.enum(['agent', 'human', 'system']).optional(),
+        root: rootArg,
+      },
+    },
+    guard(async (args) => {
+      const { root, cwd } = resolveArgs(args);
+      return appendOutcome({ cwd, root, ...args, actor: args.actor ?? 'agent' });
+    }),
+  );
+
+  server.registerTool(
+    'goalnav_calibrate',
+    {
+      title: 'Prediction calibration (Brier score)',
+      description: 'Pair prediction and outcome events and report Brier score, reliability buckets and per-route stats.',
+      inputSchema: { root: rootArg },
+    },
+    guard(async (args) => {
+      const { root, cwd } = resolveArgs(args);
+      return calibrate({ cwd, root });
     }),
   );
 

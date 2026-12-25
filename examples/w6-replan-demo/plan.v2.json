@@ -1,0 +1,73 @@
+{
+  "version": 2,
+  "goal_id": "g-w6-replan",
+  "nodes": [
+    {
+      "id": "start",
+      "kind": "start",
+      "title": "开始",
+      "criteria": []
+    },
+    {
+      "id": "n1",
+      "kind": "step",
+      "title": "定位崩溃",
+      "criteria": [
+        "sc1"
+      ]
+    },
+    {
+      "id": "n2",
+      "kind": "step",
+      "title": "写回归测试（覆盖超时分支）",
+      "criteria": [
+        "sc1"
+      ]
+    },
+    {
+      "id": "n3",
+      "kind": "step",
+      "title": "补发布说明",
+      "criteria": [
+        "sc1"
+      ]
+    },
+    {
+      "id": "goal",
+      "kind": "goal",
+      "title": "崩溃修复且测试通过",
+      "criteria": [
+        "sc1"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "to": "n1"
+    },
+    {
+      "from": "n1",
+      "to": "n2"
+    },
+    {
+      "from": "n2",
+      "to": "n3"
+    },
+    {
+      "from": "n3",
+      "to": "goal"
+    }
+  ],
+  "routes": [
+    {
+      "id": "main",
+      "name": "主线（含发布说明）",
+      "node_ids": [
+        "n1",
+        "n2",
+        "n3"
+      ]
+    }
+  ]
+}

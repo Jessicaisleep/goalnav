@@ -1,0 +1,3 @@
+{"type":"goal.update","ts":"2026-12-25T13:00:00.000Z","sha256":"828dc50f5c3c3ff14c1c197dd58853b92bd4bf679d0b3e0886bee270294bb01c","actor":"human"}
+{"type":"plan.import","ts":"2026-12-25T13:00:01.000Z","version":1,"sha256":"b730c4d866914c001ae1561ba64d061a3f9bdbd5fce8e4f675703f25d0ce4fd4"}
+{"type":"claim","ts":"2026-12-25T13:00:02.000Z","claim_id":"c-dead","node":"dead","text":"探索了 dead 分支","evidence":[{"kind":"file","path":"work/dead.txt","sha256":"78377f51bb9492b4fcdf987047cd2a03d69d0bc630af239b114b96b5c01a1766"}],"actor":"agent"}

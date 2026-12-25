@@ -1,0 +1,12 @@
+{
+  "id": "g-w6-replan",
+  "statement": "修复崩溃后按新计划完成收尾（replan demo）",
+  "success_criteria": [
+    {
+      "id": "sc1",
+      "text": "崩溃修复且测试通过",
+      "required": true
+    }
+  ],
+  "constraints": []
+}

@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "goal_id": "g-w6-fixture",
+  "nodes": [
+    {
+      "id": "start",
+      "kind": "start",
+      "title": "开始",
+      "criteria": []
+    },
+    {
+      "id": "n1",
+      "kind": "step",
+      "title": "修复崩溃",
+      "criteria": [
+        "sc1"
+      ]
+    },
+    {
+      "id": "dead",
+      "kind": "step",
+      "title": "无出路的探索分支",
+      "criteria": []
+    },
+    {
+      "id": "goal",
+      "kind": "goal",
+      "title": "CLI 不再崩溃",
+      "criteria": [
+        "sc1"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "to": "n1"
+    },
+    {
+      "from": "n1",
+      "to": "goal"
+    },
+    {
+      "from": "start",
+      "to": "dead"
+    }
+  ],
+  "routes": []
+}

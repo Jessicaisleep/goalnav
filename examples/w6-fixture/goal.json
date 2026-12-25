@@ -1,0 +1,17 @@
+{
+  "id": "g-w6-fixture",
+  "statement": "修复 CLI 崩溃，并验证不可达分支的归因",
+  "success_criteria": [
+    {
+      "id": "sc1",
+      "text": "CLI 不再崩溃",
+      "required": true
+    }
+  ],
+  "constraints": [
+    {
+      "id": "c1",
+      "text": "不改公开 API"
+    }
+  ]
+}

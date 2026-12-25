@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { RouteWithCardSchema } from './route.js';
+import { RouteWithCardSchema, RouteCostSchema } from './route.js';
 
 function addIssue(ctx, path, code, message) {
   ctx.addIssue({ code: z.ZodIssueCode.custom, path, params: { code }, message });
@@ -158,6 +158,55 @@ export const RouteSelectEventSchema = z
   })
   .strict();
 
+/** Replan: a new plan version supersedes the previous one (old versions stay on disk). */
+export const ReplanEventSchema = z
+  .object({
+    type: z.literal('replan'),
+    ts: z.string().optional(),
+    id: EventIdSchema,
+    version: z.number().int().positive(),
+    sha256: z.string().regex(SHA256_RE),
+    from_version: z.number().int().positive().optional(),
+    reason: z.string().optional(),
+    actor: z.enum(ACTORS).default('agent'),
+  })
+  .strict();
+
+/**
+ * Prediction: a forecast about a route before its outcome is known.
+ * `p` is the probability (0–1) that the route succeeds; cost is the promised
+ * cost range; validation is how success will be judged. Ids are optional but
+ * an outcome pairs with the latest prediction of the same route when absent.
+ */
+export const PredictionEventSchema = z
+  .object({
+    type: z.literal('prediction'),
+    ts: z.string().optional(),
+    id: EventIdSchema,
+    route: z.string().min(1),
+    p: z.number().min(0).max(1),
+    cost: RouteCostSchema.optional(),
+    validation: z.string().min(1).optional(),
+    note: z.string().optional(),
+    actor: z.enum(ACTORS).default('agent'),
+  })
+  .strict();
+
+/** Outcome: the observed result of a route (success true/false), pairing with a prediction. */
+export const OutcomeEventSchema = z
+  .object({
+    type: z.literal('outcome'),
+    ts: z.string().optional(),
+    id: EventIdSchema,
+    route: z.string().min(1),
+    success: z.boolean(),
+    prediction_id: z.string().min(1).optional(),
+    cost: RouteCostSchema.optional(),
+    note: z.string().optional(),
+    actor: z.enum(ACTORS).default('agent'),
+  })
+  .strict();
+
 export const EventSchema = z
   .discriminatedUnion('type', [
     ClaimEventSchema,
@@ -168,6 +217,9 @@ export const EventSchema = z
     GoalUpdateEventSchema,
     RouteAddEventSchema,
     RouteSelectEventSchema,
+    ReplanEventSchema,
+    PredictionEventSchema,
+    OutcomeEventSchema,
   ])
   .superRefine((ev, ctx) => {
     if (ev.type === 'observation' && ev.summary === undefined && ev.text === undefined) {

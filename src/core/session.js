@@ -5,15 +5,20 @@ import {
   ClaimEventSchema,
   EvidenceSchema,
   ObservationEventSchema,
+  OutcomeEventSchema,
+  PredictionEventSchema,
+  ReplanEventSchema,
   RouteSelectEventSchema,
 } from '../schema/event.js';
 import { validatePlan } from './validate-plan.js';
 import {
   appendEvent,
   goalPath,
+  listPlanVersions,
   readEvents,
   readGoal,
   readLatestPlan,
+  readPlanVersion,
   resetProject,
   resolveRoot,
   writeGoal,
@@ -25,6 +30,8 @@ import { resolveCommit } from './evidence.js';
 import { computeState, computeDrift, deriveRoutes } from './state.js';
 import { adjudicate } from './direction.js';
 import { switchRouteBranch, validateRouteAgainstPlan } from './routes.js';
+import { diffPlans } from './replan.js';
+import { computeCalibration } from './calibration.js';
 
 /**
  * Shared operation layer for the CLI, MCP server, Claude Code hooks and the
@@ -540,6 +547,8 @@ export function buildSummary({ cwd = process.cwd(), root: rootArg, now = new Dat
             rule_ids: v.rule_ids,
             reasons: v.reasons,
             suggestion: v.suggestion,
+            attribution: v.attribution ?? null,
+            cost_estimate: v.cost_estimate ?? null,
           }
         : null;
     } catch (err) {
@@ -558,8 +567,195 @@ export function buildSummary({ cwd = process.cwd(), root: rootArg, now = new Dat
     offplan: summary.offplan,
     drift: summary.drift,
     direction,
+    routing: {
+      routes: summary.routes,
+      selected_route: summary.selected_route,
+    },
+    replans: state.replan_history ?? [],
+    predictions: state.predictions ?? [],
+    outcomes: state.outcomes ?? [],
     next: computeNext(state),
     event_count: events.length,
     generated_at: now,
   };
+}
+
+/**
+ * Replan (W6): store the next plan version and append a `replan` event. Older
+ * plan.vN.json files stay on disk; the diff against the previous version is
+ * returned so callers (CLI / view) can show what changed.
+ */
+export function replanProject({
+  cwd = process.cwd(),
+  root: rootArg,
+  plan,
+  reason,
+  actor = 'agent',
+  now = new Date().toISOString(),
+} = {}) {
+  const root = projectRoot({ cwd, root: rootArg });
+  const workdir = path.dirname(root);
+  const goal = requireGoal(root);
+  const prev = readLatestPlan(root);
+  if (!prev) {
+    throw new SessionError('no plan imported yet: import a plan first (replan needs a previous version)', 'USAGE');
+  }
+  if (!plan || typeof plan !== 'object' || Array.isArray(plan)) {
+    throw new SessionError('plan is required: { nodes, edges, routes }', 'VALIDATION');
+  }
+  const raw = { ...plan };
+  if (raw.goal_id === undefined) raw.goal_id = goal.id;
+  if (raw.version === undefined) raw.version = prev.version + 1;
+  const result = validatePlan(raw, goal);
+  const fmtIssue = (issue) =>
+    typeof issue === 'string'
+      ? issue
+      : `${issue.path ? `${issue.path}: ` : ''}${issue.message}${issue.code ? ` [${issue.code}]` : ''}`;
+  if (!result.valid) {
+    throw new SessionError(`plan invalid: ${result.errors.map(fmtIssue).join('; ')}`, 'VALIDATION', {
+      errors: result.errors,
+      warnings: result.warnings,
+    });
+  }
+  let stored;
+  try {
+    stored = writePlanVersion(root, raw);
+  } catch (err) {
+    throw new SessionError(err.message, 'VALIDATION');
+  }
+  const file = path.join(root, `plan.v${stored.version}.json`);
+  const sha256 = sha256Text(readFileSync(file, 'utf8'));
+  const diff = diffPlans(prev, stored);
+  const draft = { type: 'replan', ts: now, version: stored.version, sha256, from_version: prev.version, actor };
+  if (reason !== undefined && reason !== '') draft.reason = String(reason);
+  const parsed = ReplanEventSchema.safeParse(draft);
+  if (!parsed.success) throw validationError('replan', parsed.error);
+  appendEvent(root, parsed.data);
+  const state = deriveAndPersist(root, { now, cwd: workdir });
+  return {
+    plan: {
+      version: stored.version,
+      nodes: stored.nodes.length,
+      edges: stored.edges.length,
+      routes: stored.routes.length,
+      sha256,
+    },
+    previous_version: prev.version,
+    diff,
+    warnings: result.warnings,
+    state: summarizeState(state),
+  };
+}
+
+/** Diff between two stored plan versions (default: previous version vs latest). */
+export function planDiff({ cwd = process.cwd(), root: rootArg, from, to } = {}) {
+  const root = projectRoot({ cwd, root: rootArg });
+  requireGoal(root);
+  const versions = listPlanVersions(root);
+  if (versions.length === 0) throw new SessionError('no plan stored yet', 'USAGE');
+  const fromVersion = from !== undefined ? Number(from) : versions.length >= 2 ? versions[versions.length - 2] : versions[versions.length - 1];
+  const toVersion = to !== undefined ? Number(to) : versions[versions.length - 1];
+  if (!Number.isInteger(fromVersion) || !versions.includes(fromVersion)) {
+    throw new SessionError(`unknown plan version ${String(from)} (known: ${versions.join(', ')})`, 'VALIDATION');
+  }
+  if (!Number.isInteger(toVersion) || !versions.includes(toVersion)) {
+    throw new SessionError(`unknown plan version ${String(to)} (known: ${versions.join(', ')})`, 'VALIDATION');
+  }
+  const prev = readPlanVersion(root, fromVersion);
+  const next = readPlanVersion(root, toVersion);
+  return { diff: diffPlans(prev, next), from: fromVersion, to: toVersion };
+}
+
+/** Append a prediction event (probability that `route` succeeds). */
+export function appendPrediction({
+  cwd = process.cwd(),
+  root: rootArg,
+  route,
+  p,
+  cost,
+  validation,
+  note,
+  actor = 'agent',
+  id,
+  now = new Date().toISOString(),
+} = {}) {
+  const root = projectRoot({ cwd, root: rootArg });
+  const workdir = path.dirname(root);
+  requireGoal(root);
+  const plan = readLatestPlan(root);
+  if (!plan) throw new SessionError('no plan imported yet: submit a plan first', 'USAGE');
+  const routes = deriveRoutes(plan, readEvents(root)).routes.map((r) => r.id);
+  if (typeof route !== 'string' || !routes.includes(route)) {
+    throw new SessionError(
+      `unknown route "${String(route)}" in plan v${plan.version} (known: ${routes.join(', ') || 'none'})`,
+      'VALIDATION',
+    );
+  }
+  if (typeof p !== 'number' || !Number.isFinite(p) || p < 0 || p > 1) {
+    throw new SessionError('prediction p must be a number between 0 and 1', 'VALIDATION');
+  }
+  const draft = { type: 'prediction', ts: now, route, p, actor };
+  if (cost !== undefined) draft.cost = cost;
+  if (validation !== undefined) draft.validation = validation;
+  if (note !== undefined) draft.note = note;
+  if (id !== undefined) draft.id = id;
+  const parsed = PredictionEventSchema.safeParse(draft);
+  if (!parsed.success) throw validationError('prediction', parsed.error);
+  const event = appendEvent(root, parsed.data);
+  const state = deriveAndPersist(root, { now: event.ts ?? now, cwd: workdir });
+  return {
+    prediction: { id: event.id ?? null, route, p, ts: event.ts ?? now, validation: validation ?? null },
+    state: summarizeState(state),
+  };
+}
+
+/** Append an outcome event (observed success/failure of a route). */
+export function appendOutcome({
+  cwd = process.cwd(),
+  root: rootArg,
+  route,
+  success,
+  prediction_id,
+  cost,
+  note,
+  actor = 'agent',
+  id,
+  now = new Date().toISOString(),
+} = {}) {
+  const root = projectRoot({ cwd, root: rootArg });
+  const workdir = path.dirname(root);
+  requireGoal(root);
+  const plan = readLatestPlan(root);
+  if (!plan) throw new SessionError('no plan imported yet: submit a plan first', 'USAGE');
+  const routes = deriveRoutes(plan, readEvents(root)).routes.map((r) => r.id);
+  if (typeof route !== 'string' || !routes.includes(route)) {
+    throw new SessionError(
+      `unknown route "${String(route)}" in plan v${plan.version} (known: ${routes.join(', ') || 'none'})`,
+      'VALIDATION',
+    );
+  }
+  if (typeof success !== 'boolean') {
+    throw new SessionError('outcome success must be a boolean', 'VALIDATION');
+  }
+  const draft = { type: 'outcome', ts: now, route, success, actor };
+  if (prediction_id !== undefined) draft.prediction_id = prediction_id;
+  if (cost !== undefined) draft.cost = cost;
+  if (note !== undefined) draft.note = note;
+  if (id !== undefined) draft.id = id;
+  const parsed = OutcomeEventSchema.safeParse(draft);
+  if (!parsed.success) throw validationError('outcome', parsed.error);
+  const event = appendEvent(root, parsed.data);
+  const state = deriveAndPersist(root, { now: event.ts ?? now, cwd: workdir });
+  return {
+    outcome: { id: event.id ?? null, route, success, prediction_id: prediction_id ?? null, ts: event.ts ?? now },
+    state: summarizeState(state),
+  };
+}
+
+/** Calibration: pair predictions with outcomes and compute Brier score. */
+export function calibrate({ cwd = process.cwd(), root: rootArg } = {}) {
+  const root = projectRoot({ cwd, root: rootArg });
+  requireGoal(root);
+  const events = readEvents(root);
+  return { root, ...computeCalibration(events) };
 }

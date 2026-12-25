@@ -1,0 +1,46 @@
+{
+  "engine": "rules-v0",
+  "at": 2,
+  "window": {
+    "from": 0,
+    "to": 2,
+    "size": 3
+  },
+  "generated_at": "2026-12-25T14:00:00.000Z",
+  "attribution": {
+    "level": "route",
+    "target": "dead"
+  },
+  "cost_estimate": null,
+  "reachability": {
+    "current_node": "dead",
+    "goal_node": "goal",
+    "reachable": false,
+    "path": null
+  },
+  "verdicts": [
+    {
+      "verdict": "drift",
+      "subtype": "route_infeasible",
+      "confidence": 0.82,
+      "rule_ids": [
+        "R3",
+        "reachability"
+      ],
+      "evidence_refs": [
+        "node:dead",
+        "goal:goal"
+      ],
+      "reasons": [
+        "node \"dead\" has no path to goal \"goal\" in plan v1",
+        "no active route is defined for the current plan"
+      ],
+      "suggestion": "switch_route",
+      "attribution": {
+        "level": "route",
+        "target": "dead"
+      },
+      "cost_estimate": null
+    }
+  ]
+}

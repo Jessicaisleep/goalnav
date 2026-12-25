@@ -214,3 +214,41 @@
 - 可复用的点：路线完全走事件流（`route.add` / `route.select`），派生层与视图零特判；`deriveRoutes` 负责路线合并，默认第一条；git 切换先 WIP 提交再切，切后断言干净。
 - 遗留风险：多条路线共享同一工作区时，route A 的未完成改动会随 WIP 提交带入 route B 的工作树（按分支隔离，但合并需人工）；`.goalnav` 被 git 跟踪的项目必须先 `git rm -r --cached .goalnav` 才能用选路。
 - W6 第一件事：按周计划做可达性、归因、重规划与校准（不可达用例、路线级/agent 级归因、`replan`、预测记录 + Brier、v0.3.0）。
+
+## 2026-12-25 · W6 D1 可达性与成本估计
+
+- 做了什么：`src/core/direction.js` 新增 `shortestPathToGoal`（BFS，返回最短路径或 null，自身为 goal 时返回空路径）与 `analyzeReachability`（current_node / goal_node / reachable / path / 剩余成本区间，带 `estimated: true`，不参与硬阈值）。
+- 怎么验证：`tests/w6.test.js` 前 2 个用例通过（可达路径、自身即 goal、死路不可达、更短备选路径；成本区间与估计标记）。
+- 阻塞：无。
+
+## 2026-12-25 · W6 D2 归因规则（route_infeasible）
+
+- 做了什么：`direction.js` 增补 `R2r route_infeasible`（当前节点不可达 goal → `attribution: route`、`suggestion: switch_route`，不判 agent drift）；选中路线累计失败超阈值同样判路线不可行；每条 verdict 附带 `route_reachability`。
+- 怎么验证：`examples/w6-fixture` 的单测（dead 节点归因 route，不是 drift）；重复失败判 `route_infeasible` 的单测通过。
+- 阻塞：无。
+
+## 2026-12-25 · W6 D3 重规划（replan / diff）
+
+- 做了什么：`session.replanProject`（校验 → 写 `plan.vN.json` 保留旧版本 → 追加 `replan` 事件 → 返回 diff 与摘要状态）；`diffPlans` / `formatDiffText`；CLI `replan`、`diff`；MCP `goalnav_replan`；MCP/CLI 传入未带 version 的计划时自动取「上一版本 + 1」。
+- 怎么验证：`tests/w6.test.js` replan/diff 3 个用例通过；`tests/mcp.test.js` 的 MCP 流程用例通过（init → predict → outcome → calibrate → replan v2）。
+- 阻塞：无。
+
+## 2026-12-25 · W6 D4 预测与校准
+
+- 做了什么：`prediction` / `outcome` 事件与 schema；`appendPrediction` / `appendOutcome` 校验坏概率/未知路线/坏成本/坏 success；`computeCalibration`（按 prediction_id 或同路线最近未配对预测 pairing，Brier、可靠性分桶、按路线统计、未配对计数）；CLI `predict` / `outcome` / `calibrate`；MCP 对应 4 个工具（共 10 个）。
+- 怎么验证：`tests/w6.test.js` CLI/demo/computeCalibration 用例通过；`examples/w6-replan-demo` 的 `calibrate --json` 与 `expected-calibration.json` 一致（n_pairs = 5，brier = 0.092）。
+- 阻塞：无。
+
+## 2026-12-25 · W6 D5 fixture、文档与门禁
+
+- 做了什么：`scripts/make-w6-fixtures.mjs` 重建 `examples/w6-fixture` 与 `examples/w6-replan-demo`；MCP 工具名测试更新为 10 个并新增 W6 流程测试；README（W6 能力、命令表、MCP 10 工具、139 测试）、`第六周任务.md`、本日志、`周计划.md`（W6 ✅）更新。
+- 怎么验证：全量 `node --test` 139 pass / 0 fail；`scripts/smoke.mjs` 11/11；`node evals/run.mjs --check` PASS（rules-v0 P100% R100% 误停 0% / uncertain 2.33%，B1 P20% R60% 误停 72.73%），指标不下降。
+- 阻塞：无。注：DSH 薄壳仍只暴露 6 个核心工具（W6 4 个 MCP 新工具尚未同步到 dsh 适配器）；v0.2.0 tag 已在 W5 打出，W6 里程碑不重复打 tag。
+
+## W6 复盘（5 行）
+
+- 砍了什么：成本估计只给区间并标 `estimated`，不做 LLM 成本预测、不参与硬阈值；校准只做 Brier + 分桶，不做概率图校准。
+- 意外发现：MCP 传来的 plan 不带 `version`/`goal_id`，`replanProject` 需要像 `submitPlan` 一样先补全版本号再校验，否则报 `plan.version: Required`；`replanProject` 返回的 `state` 是 `summarizeState` 结构（计划版本在 `state.plan.version`）。
+- 可复用的点：归因以 `attribution` + `route_reachability` 随每条 verdict 输出，R2r 与路线级失败复用同一套 `route_infeasible` 语义；预测配对显式 id 优先、否则同路线最近未配对。
+- 遗留风险：预测样本只有 demo 的 5 对（n_pairs=5），Brier 0.092 只证明计算通路，不代表真实校准质量；路线级失败阈值与可达性判定尚无评测集覆盖。
+- W7 第一件事：按周计划做回放、report.md、JSONL/OTel 导出与视图改进，并同步 DSH 薄壳的新工具。

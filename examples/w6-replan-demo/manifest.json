@@ -1,0 +1,8 @@
+{
+  "now": "2026-12-25T14:00:00.000Z",
+  "plan_v1": "plan.v1.json",
+  "plan_v2": "plan.v2.json",
+  "expected_calibration": "expected-calibration.json",
+  "predictions": 5,
+  "brier": 0.09200000000000001
+}

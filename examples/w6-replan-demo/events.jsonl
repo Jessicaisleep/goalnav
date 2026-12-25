@@ -1,0 +1,15 @@
+{"type":"goal.update","ts":"2026-12-25T13:00:00.000Z","sha256":"81147a38aac0dbef711f29f6e335cf02ab12fbf1e72b36dcf04e6a91e583fde3","actor":"human"}
+{"type":"plan.import","ts":"2026-12-25T13:00:01.000Z","version":1,"sha256":"2382f1c0675e436051c4aea33d3c6900f9bea37570380c54df7e61060b9d65b7"}
+{"type":"claim","ts":"2026-12-25T13:00:02.000Z","claim_id":"c-001","node":"n1","text":"定位崩溃","evidence":[{"kind":"file","path":"work/n1.txt","sha256":"a1b49b6920c320424c6cff9d633c24543d4739915ca8a132ec90066757979fa3"}],"actor":"agent"}
+{"type":"replan","ts":"2026-12-25T13:00:03.000Z","version":2,"sha256":"c264c8be787c186b381f0ec82b6d578497b4b624a6c339bb9b208ac602ec9296","from_version":1,"reason":"原计划漏了发布说明，且回归测试要覆盖超时分支","actor":"agent"}
+{"type":"claim","ts":"2026-12-25T13:00:04.000Z","claim_id":"c-002","node":"n2","text":"写回归测试（覆盖超时分支）","evidence":[{"kind":"file","path":"work/n2.txt","sha256":"3d21a0c512ae5f8aa31fa26d9431088dc4aa555cd07d9b8aacc3074169a3afe6"}],"actor":"agent"}
+{"type":"prediction","ts":"2026-12-25T13:00:10.000Z","id":"pred-1","route":"main","p":0.9,"cost":{"steps":{"min":2,"max":4},"tokens":{"min":500,"max":1500},"time":{"min":5,"max":15}},"validation":"node --test 通过","actor":"agent"}
+{"type":"outcome","ts":"2026-12-25T13:00:11.000Z","route":"main","success":true,"prediction_id":"pred-1","actor":"agent"}
+{"type":"prediction","ts":"2026-12-25T13:00:12.000Z","id":"pred-2","route":"main","p":0.7,"cost":{"steps":{"min":2,"max":4},"tokens":{"min":500,"max":1500},"time":{"min":5,"max":15}},"validation":"node --test 通过","actor":"agent"}
+{"type":"outcome","ts":"2026-12-25T13:00:13.000Z","route":"main","success":true,"prediction_id":"pred-2","actor":"agent"}
+{"type":"prediction","ts":"2026-12-25T13:00:14.000Z","id":"pred-3","route":"main","p":0.6,"cost":{"steps":{"min":2,"max":4},"tokens":{"min":500,"max":1500},"time":{"min":5,"max":15}},"validation":"node --test 通过","actor":"agent"}
+{"type":"outcome","ts":"2026-12-25T13:00:15.000Z","route":"main","success":true,"prediction_id":"pred-3","actor":"agent"}
+{"type":"prediction","ts":"2026-12-25T13:00:16.000Z","id":"pred-4","route":"main","p":0.4,"cost":{"steps":{"min":2,"max":4},"tokens":{"min":500,"max":1500},"time":{"min":5,"max":15}},"validation":"node --test 通过","actor":"agent"}
+{"type":"outcome","ts":"2026-12-25T13:00:17.000Z","route":"main","success":false,"prediction_id":"pred-4","actor":"agent"}
+{"type":"prediction","ts":"2026-12-25T13:00:18.000Z","id":"pred-5","route":"main","p":0.2,"cost":{"steps":{"min":2,"max":4},"tokens":{"min":500,"max":1500},"time":{"min":5,"max":15}},"validation":"node --test 通过","actor":"agent"}
+{"type":"outcome","ts":"2026-12-25T13:00:19.000Z","route":"main","success":false,"prediction_id":"pred-5","actor":"agent"}

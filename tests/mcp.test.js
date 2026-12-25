@@ -34,10 +34,14 @@ test('MCP server lists the six GoalNav tools and runs the full workflow over std
     const listed = await client.listTools();
     const names = listed.tools.map((t) => t.name).sort();
     assert.deepEqual(names, [
+      'goalnav_calibrate',
       'goalnav_claim',
       'goalnav_init',
       'goalnav_next',
       'goalnav_observe',
+      'goalnav_outcome',
+      'goalnav_predict',
+      'goalnav_replan',
       'goalnav_status',
       'goalnav_submit_plan',
     ]);
@@ -124,6 +128,68 @@ test('MCP server lists the six GoalNav tools and runs the full workflow over std
       }),
     );
     assert.equal(plan2.plan.version, 2);
+  } finally {
+    await client.close();
+    await transport.close();
+  }
+});
+
+test('MCP replan, predict, outcome and calibrate tools', async () => {
+  const cwd = mkdtempSync(path.join(tmpdir(), 'goalnav-mcp-w6-'));
+  const { client, transport } = await connect(cwd);
+  try {
+    const goal = { statement: 'Ship with calibration', success_criteria: ['tests pass'] };
+    const plan = {
+      nodes: [
+        { id: 'start', kind: 'start', title: 'Start', criteria: [] },
+        { id: 'n1', kind: 'step', title: 'Implement', criteria: ['sc1'] },
+        { id: 'goal', kind: 'goal', title: 'Done', criteria: ['sc1'] },
+      ],
+      edges: [
+        { from: 'start', to: 'n1' },
+        { from: 'n1', to: 'goal' },
+      ],
+      routes: [{ id: 'main', name: 'Main', node_ids: ['n1'], card: {
+        expected_evidence: 'test output', cost: {
+          steps: { min: 1, max: 2 }, tokens: { min: 100, max: 200 }, time: { min: 1, max: 2 },
+        }, risk: 'low', reversibility: 'easy', falsification: 'tests fail', validation: 'node --test',
+      } }],
+    };
+    const init = parseResult(await client.callTool({ name: 'goalnav_init', arguments: { goal, plan } }));
+    assert.equal(init.plan.version, 1);
+
+    const pred = parseResult(
+      await client.callTool({ name: 'goalnav_predict', arguments: { route: 'main', p: 0.75, validation: 'node --test' } }),
+    );
+    assert.equal(pred.prediction.route, 'main');
+    assert.equal(pred.prediction.p, 0.75);
+
+    const outcome = parseResult(
+      await client.callTool({ name: 'goalnav_outcome', arguments: { route: 'main', success: true } }),
+    );
+    assert.equal(outcome.outcome.success, true);
+
+    const cal = parseResult(await client.callTool({ name: 'goalnav_calibrate', arguments: {} }));
+    assert.equal(cal.n_pairs, 1);
+    assert.ok(Math.abs(cal.brier - 0.0625) < 1e-12);
+
+    const replan = parseResult(
+      await client.callTool({
+        name: 'goalnav_replan',
+        arguments: {
+          reason: 'add docs step',
+          plan: {
+            ...plan,
+            nodes: [...plan.nodes, { id: 'n2', kind: 'step', title: 'Docs', criteria: [] }],
+            edges: [{ from: 'start', to: 'n1' }, { from: 'n1', to: 'n2' }, { from: 'n2', to: 'goal' }],
+          },
+        },
+      }),
+    );
+    assert.equal(replan.plan.version, 2);
+    assert.equal(replan.previous_version, 1);
+    assert.equal(replan.diff.nodes.added[0].id, 'n2');
+    assert.equal(replan.state.plan.version, 2);
   } finally {
     await client.close();
     await transport.close();

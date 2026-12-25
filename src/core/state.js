@@ -269,12 +269,50 @@ export function computeState({
   }
   const routes = [...routeMap.values()];
 
+  // 4c) Replan history, predictions and outcomes (recorded, never inferred).
+  const replanHistory = [];
+  const predictions = [];
+  const outcomes = [];
+  for (const ev of parsedEvents) {
+    if (ev.type === 'replan') {
+      replanHistory.push({
+        version: ev.version,
+        from_version: ev.from_version ?? null,
+        sha256: ev.sha256,
+        reason: ev.reason ?? null,
+        ts: ev.ts ?? null,
+        actor: ev.actor,
+      });
+    } else if (ev.type === 'prediction') {
+      predictions.push({
+        id: ev.id ?? null,
+        route: ev.route,
+        p: ev.p,
+        cost: ev.cost ?? null,
+        validation: ev.validation ?? null,
+        note: ev.note ?? null,
+        ts: ev.ts ?? null,
+        actor: ev.actor,
+      });
+    } else if (ev.type === 'outcome') {
+      outcomes.push({
+        id: ev.id ?? null,
+        route: ev.route,
+        success: ev.success,
+        prediction_id: ev.prediction_id ?? null,
+        cost: ev.cost ?? null,
+        ts: ev.ts ?? null,
+        actor: ev.actor,
+      });
+    }
+  }
+
   // 5) Plan approvals: a human sign-off is valid only when it matches the
-  //    sha256 recorded by the plan.import of the same version.
+  //    sha256 recorded by the plan.import / replan of the same version.
   const importShas = new Map();
   const approvals = new Map();
   for (const ev of parsedEvents) {
-    if (ev.type === 'plan.import') {
+    if (ev.type === 'plan.import' || ev.type === 'replan') {
       importShas.set(ev.version, ev.sha256);
     } else if (ev.type === 'plan.approve') {
       approvals.set(ev.version, { version: ev.version, sha256: ev.sha256, ts: ev.ts ?? null, actor: ev.actor });
@@ -369,6 +407,9 @@ export function computeState({
     offplan,
     offplan_counts: countTypes(offplan, OFFLAN_TYPES),
     plan_approved: planApproved,
+    replan_history: replanHistory,
+    predictions,
+    outcomes,
     verdicts: [],
     counts,
     claim_counts: countStatuses(claims, CLAIM_STATUSES),

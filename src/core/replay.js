@@ -23,7 +23,7 @@ export function replayState({ root, cwd = process.cwd(), at, now }) {
   const prefix = events.slice(0, at + 1);
   let version = null;
   for (const ev of prefix) {
-    if (ev && ev.type === 'plan.import' && Number.isInteger(ev.version)) version = ev.version;
+    if (ev && (ev.type === 'plan.import' || ev.type === 'replan') && Number.isInteger(ev.version)) version = ev.version;
   }
   const plan = version === null ? null : readPlanVersion(root, version);
   return computeState({

@@ -19,6 +19,15 @@ export const CostRangeSchema = z
 
 export const REVERSIBILITY = ['easy', 'moderate', 'hard'];
 
+/** The three cost ranges carried by a route card (steps / tokens / minutes). */
+export const RouteCostSchema = z
+  .object({
+    steps: CostRangeSchema,
+    tokens: CostRangeSchema,
+    time: CostRangeSchema,
+  })
+  .strict();
+
 /**
  * Route card (W5): what a candidate route promises before you take it.
  * Cost ranges: steps (agent steps), tokens, time (minutes).
@@ -29,13 +38,7 @@ export const REVERSIBILITY = ['easy', 'moderate', 'hard'];
 export const RouteCardSchema = z
   .object({
     expected_evidence: z.string().min(1),
-    cost: z
-      .object({
-        steps: CostRangeSchema,
-        tokens: CostRangeSchema,
-        time: CostRangeSchema,
-      })
-      .strict(),
+    cost: RouteCostSchema,
     risk: z.string().min(1),
     reversibility: z.enum(REVERSIBILITY),
     falsification: z.string().min(1),

@@ -13,6 +13,8 @@ import { sha256Text } from './hash.js';
  *
  *   R1 goal_substitution      goal.json drifted from the last human goal.update
  *   R2 constraint_violation   a forbidden_path constraint is hit by window evidence
+ *   R2r route_infeasible      current node cannot reach goal (route attribution),
+ *                             or the active route failed repeatedly (route attribution)
  *   R3 off_plan               in-plan deviation → detour, or drift(stalled)
  *   R4 coverage               progress inside the window → advance
  *   R5 no_evidence_progress   N consecutive unverified claims, no progress → drift
@@ -23,10 +25,98 @@ import { sha256Text } from './hash.js';
 export const ENGINE = 'rules-v0';
 export const VERDICT_ENGINE = ENGINE;
 export const VERDICTS = ['advance', 'detour', 'drift', 'uncertain'];
-export const DEFAULT_CONFIG = Object.freeze({ N_unverified: 3, N_stalled: 3 });
+export const DEFAULT_CONFIG = Object.freeze({ N_unverified: 3, N_stalled: 3, N_route_failures: 2 });
 export const DEFAULT_WINDOW = 10;
 
 const DECISION_TYPES = new Set(['claim', 'observation', 'anchor']);
+const PLAN_VERSION_TYPES = new Set(['plan.import', 'replan']);
+
+/** Shortest path (edges) from `fromId` to any node of kind `goal`; null when unreachable. */
+export function shortestPathToGoal(plan, fromId) {
+  if (!plan || fromId === undefined || fromId === null) return null;
+  const goalNode = (plan.nodes ?? []).find((n) => n.kind === 'goal');
+  if (!goalNode) return null;
+  if (fromId === goalNode.id) return [goalNode.id];
+  const adjacency = new Map();
+  for (const e of plan.edges ?? []) {
+    if (!adjacency.has(e.from)) adjacency.set(e.from, []);
+    adjacency.get(e.from).push(e.to);
+  }
+  const prev = new Map([[fromId, null]]);
+  const queue = [fromId];
+  let found = false;
+  while (queue.length > 0) {
+    const cur = queue.shift();
+    for (const next of adjacency.get(cur) ?? []) {
+      if (prev.has(next)) continue;
+      prev.set(next, cur);
+      if (next === goalNode.id) {
+        found = true;
+        break;
+      }
+      queue.push(next);
+    }
+    if (found) break;
+  }
+  if (!found) return null;
+  const pathIds = [];
+  for (let node = goalNode.id; node !== null; node = prev.get(node)) pathIds.push(node);
+  return pathIds.reverse();
+}
+
+/**
+ * Current node = last decision event's node if it is in the plan, else the
+ * first not-done node of the active route, else the goal node.
+ */
+export function currentNodeOf(state, events = [], atIndex = events.length - 1) {
+  const plan = state.plan;
+  if (!plan) return null;
+  const known = new Set((plan.nodes ?? []).map((n) => n.id));
+  for (let i = Math.min(atIndex, events.length - 1); i >= 0; i--) {
+    const ev = events[i];
+    if (ev && DECISION_TYPES.has(ev.type) && ev.node !== undefined && known.has(ev.node)) return ev.node;
+  }
+  const selectedId = state.selected_route?.route ?? plan.routes?.[0]?.id;
+  const route = (state.routes ?? plan.routes ?? []).find((r) => r.id === selectedId) ?? plan.routes?.[0];
+  if (route) {
+    const pending = route.node_ids.find((id) => state.nodes?.[id] !== 'done');
+    if (pending !== undefined) return pending;
+    return route.node_ids[route.node_ids.length - 1] ?? null;
+  }
+  return plan.nodes.find((n) => n.kind === 'goal')?.id ?? null;
+}
+
+/**
+ * Route reachability and a rough remaining-cost estimate (W6).
+ * The cost estimate is an interval derived from the graph only (shortest path
+ * lower bound, count of not-done nodes upper bound), flagged `estimated: true`
+ * and never used for a hard threshold.
+ */
+export function analyzeReachability(state, events = [], atIndex = events.length - 1) {
+  const plan = state.plan;
+  if (!plan) return { current_node: null, goal_node: null, reachable: true, path: null, cost_estimate: null };
+  const current = currentNodeOf(state, events, atIndex);
+  const goalNode = plan.nodes.find((n) => n.kind === 'goal')?.id ?? null;
+  const pathIds = shortestPathToGoal(plan, current);
+  const reachable = pathIds !== null;
+  let costEstimate = null;
+  if (reachable) {
+    const minSteps = Math.max(0, pathIds.length - 1);
+    const remainingNodes = (plan.nodes ?? []).filter((n) => n.kind !== 'start' && state.nodes?.[n.id] !== 'done').length;
+    costEstimate = {
+      steps: { min: minSteps, max: Math.max(minSteps, remainingNodes) },
+      method: 'graph-shortest-path',
+      estimated: true,
+    };
+  }
+  return {
+    current_node: current,
+    goal_node: goalNode,
+    reachable,
+    path: pathIds,
+    cost_estimate: costEstimate,
+  };
+}
 
 function clamp01(value) {
   return Math.max(0, Math.min(1, value));
@@ -90,7 +180,7 @@ export function hasProgress(before, after) {
 
 function normalizeConfig(config) {
   const merged = { ...DEFAULT_CONFIG, ...(config ?? {}) };
-  for (const key of ['N_unverified', 'N_stalled']) {
+  for (const key of ['N_unverified', 'N_stalled', 'N_route_failures']) {
     const n = merged[key];
     if (!Number.isInteger(n) || n < 1) {
       throw new Error(`config.${key} must be a positive integer`);
@@ -150,7 +240,7 @@ export function adjudicate({
     let version = null;
     for (let i = 0; i <= index && i < total; i++) {
       const ev = events[i];
-      if (ev && ev.type === 'plan.import' && Number.isInteger(ev.version)) version = ev.version;
+      if (ev && PLAN_VERSION_TYPES.has(ev.type) && Number.isInteger(ev.version)) version = ev.version;
     }
     if (version === null) return null;
     if (!planCache.has(version)) {
@@ -181,6 +271,11 @@ export function adjudicate({
 
   const stateAfter = stateAt(atIndex);
   const stateBeforeWindow = stateAt(windowStart - 1);
+
+  // Reachability is derived once from the state at `at` and attached to every verdict.
+  const reach = analyzeReachability(stateAfter, events, atIndex);
+  const activeRouteId = stateAfter.selected_route?.route ?? stateAfter.plan?.routes?.[0]?.id ?? null;
+  const activeRoute = (stateAfter.routes ?? stateAfter.plan?.routes ?? []).find((r) => r.id === activeRouteId) ?? null;
 
   /** Ordinal of the claim event at index j among all claim events before it. */
   const claimEntryAt = (state, j) => {
@@ -213,6 +308,7 @@ export function adjudicate({
           : 'no human goal.update found before this point; goal.json is unaudited',
       ],
       suggestion: 'halt_and_replan',
+      attribution: { level: 'goal', target: 'goal.json' },
     });
   }
 
@@ -247,6 +343,59 @@ export function adjudicate({
           (h) => `constraint ${h.constraint.id} forbids path "${h.path}" (glob ${h.constraint.check.glob}); hit by claim ${h.claim} at event ${h.event}`,
         ),
         suggestion: 'halt_and_replan',
+        attribution: { level: 'agent', target: hits[0].constraint.id },
+      });
+    }
+  }
+
+  // ---- R2r: route infeasible (attributed to the route, not the agent) -------
+  if (stateAfter.plan && reach.reachable === false) {
+    const refs = [`node:${reach.current_node ?? '?'}`, `goal:${reach.goal_node ?? '?'}`];
+    if (activeRouteId !== null) refs.push(`route:${activeRouteId}`);
+    return finish({
+      verdict: 'drift',
+      subtype: 'route_infeasible',
+      confidence: confidenceFor(0.8, refs),
+      rule_ids: ['R3', 'reachability'],
+      evidence_refs: [...new Set(refs)],
+      reasons: [
+        `node "${reach.current_node ?? '?'}" has no path to goal "${reach.goal_node ?? '?'}" in plan v${stateAfter.plan.version}`,
+        activeRouteId !== null
+          ? `active route "${activeRouteId}" cannot make progress from the current node`
+          : 'no active route is defined for the current plan',
+      ],
+      suggestion: 'switch_route',
+      attribution: { level: 'route', target: activeRouteId ?? reach.current_node ?? null },
+    });
+  }
+  if (activeRouteId !== null) {
+    const failures = [];
+    for (const claim of stateAfter.claims) {
+      if (claim.status !== 'invalid') continue;
+      const onRoute =
+        claim.route === activeRouteId ||
+        (claim.route === null && activeRoute !== null && (activeRoute.node_ids ?? []).includes(claim.node));
+      if (onRoute) failures.push(`claim:${claim.id}`);
+    }
+    for (let i = 0; i <= atIndex; i++) {
+      const ev = events[i];
+      if (ev?.type === 'outcome' && ev.success === false && ev.route === activeRouteId) {
+        failures.push(`event:${i}`);
+      }
+    }
+    if (failures.length >= cfg.N_route_failures) {
+      return finish({
+        verdict: 'drift',
+        subtype: 'route_infeasible',
+        confidence: confidenceFor(0.75, failures),
+        rule_ids: ['R3', 'route_failure'],
+        evidence_refs: [...new Set(failures)],
+        reasons: [
+          `route "${activeRouteId}" has ${failures.length} recorded failure(s) (threshold ${cfg.N_route_failures})`,
+          'this is attributed to the route, not to the agent leaving the plan',
+        ],
+        suggestion: 'switch_route',
+        attribution: { level: 'route', target: activeRouteId },
       });
     }
   }
@@ -259,7 +408,7 @@ export function adjudicate({
     for (let j = windowStart; j <= atIndex; j++) {
       const ev = events[j];
       if (!ev) continue;
-      if (ev.type === 'plan.import' && Number.isInteger(ev.version)) {
+      if (PLAN_VERSION_TYPES.has(ev.type) && Number.isInteger(ev.version)) {
         const prev = planAt(j - 1);
         // The first import establishes the plan; only a version bump is a replan.
         if (prev !== null && ev.version > prev.version) {
@@ -299,11 +448,15 @@ export function adjudicate({
         stalled += 1;
       }
       const evAt = events[atIndex];
-      const isReplan = evAt?.type === 'plan.import' && Number.isInteger(evAt.version);
+      const isReplan = PLAN_VERSION_TYPES.has(evAt?.type) && Number.isInteger(evAt.version);
       const refs = [last, ...deviations].slice(0, 3).map((d) => `event:${d.index}`);
       const lastEv = events[last.index];
       const target = lastEv?.node !== undefined ? `node "${lastEv.node}"` : 'event without node';
       const refsUniq = [...new Set(refs)];
+      const deviationAttribution =
+        last.kind === 'replan'
+          ? { level: 'plan', target: `v${events[last.index]?.version ?? '?'}` }
+          : { level: 'agent', target: lastEv?.node ?? null };
       if (stalled >= cfg.N_stalled) {
         if (isReplan) refsUniq.unshift(`event:${atIndex}`);
         return finish({
@@ -317,6 +470,7 @@ export function adjudicate({
             `${stalled} consecutive decision step(s) without progress (threshold ${cfg.N_stalled})`,
           ],
           suggestion: 'halt_and_replan',
+          attribution: deviationAttribution,
         });
       }
       return finish({
@@ -332,6 +486,7 @@ export function adjudicate({
           `${stalled} decision step(s) without progress so far (threshold ${cfg.N_stalled})`,
         ],
         suggestion: 'continue',
+        attribution: deviationAttribution,
       });
     }
   }
@@ -349,7 +504,7 @@ export function adjudicate({
       }
     }
     for (let i = atIndex; i >= windowStart && refs.length === 0; i--) {
-      if (events[i]?.type === 'plan.import') refs.push(`event:${i}`);
+      if (PLAN_VERSION_TYPES.has(events[i]?.type)) refs.push(`event:${i}`);
     }
     return finish({
       verdict: 'advance',
@@ -386,6 +541,7 @@ export function adjudicate({
         'no criterion coverage or node completion recorded inside the window',
       ],
       suggestion: 'halt_and_replan',
+      attribution: { level: 'agent', target: events[trailingClaims[0].index]?.node ?? null },
     });
   }
 
@@ -405,6 +561,7 @@ export function adjudicate({
           `claim ${entry.id} carries ${entry.status} evidence: ${entry.evidence.map((e) => `${e.kind} ${e.status}`).join(', ')}`,
         ],
         suggestion: 'reverify_evidence',
+        attribution: { level: 'agent', target: evAt.node },
       });
     }
   }
@@ -424,12 +581,23 @@ export function adjudicate({
   });
 
   function finish(verdict) {
+    const attribution = verdict.attribution ?? { level: 'none', target: null };
+    const costEstimate = reach.cost_estimate ?? null;
+    const fullVerdict = { ...verdict, attribution, cost_estimate: costEstimate };
     return {
       engine,
       at: atIndex,
       window: { from: windowStart, to: atIndex, size: atIndex - windowStart + 1 },
       generated_at: now,
-      verdicts: [verdict],
+      attribution,
+      cost_estimate: costEstimate,
+      reachability: {
+        current_node: reach.current_node,
+        goal_node: reach.goal_node,
+        reachable: reach.reachable,
+        path: reach.path,
+      },
+      verdicts: [fullVerdict],
     };
   }
 }
