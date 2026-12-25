@@ -1,31 +1,199 @@
-export const NODE_STATUSES = ['pending', 'active', 'done', 'stale', 'failed'];
+import { EventSchema } from '../schema/event.js';
+import { verifyEvidence } from './evidence.js';
 
 /**
- * Derive state from facts: goal.json + latest plan + events.jsonl.
- *
- * This is a pure function: the same inputs always produce the same state.
- * Evidence evaluation (claim / verify) is layered on in the next iteration;
- * for now node status comes from the plan shape alone.
- *
- * @param {{ goal: object, plan: object|null, events?: object[], now?: string }} input
+ * Derived node state, ordered by precedence:
+ *   done    a verified claim (or, for the goal node, fully covered required criteria)
+ *   stale   a claim whose evidence stopped matching its snapshot
+ *   failed  a claim whose evidence is invalid, and nothing verified
+ *   active  linked / unverified claims, an observation, or partial criterion coverage
+ *   pending nothing happened yet
  */
-export function computeState({ goal, plan, events = [], now = new Date().toISOString() }) {
+export const NODE_STATUSES = ['pending', 'active', 'done', 'stale', 'failed'];
+export const CLAIM_STATUSES = ['verified', 'linked', 'unverified', 'stale', 'invalid'];
+
+function countStatuses(items, statuses) {
+  const tally = {};
+  for (const s of statuses) tally[s] = 0;
+  for (const item of items) {
+    if (tally[item.status] !== undefined) tally[item.status] += 1;
+  }
+  return tally;
+}
+
+/**
+ * Recompute the whole state from goal + plan + append-only events.
+ * Never trusts anything stored in state.json: state is a pure projection.
+ *
+ * @param {{goal: object, plan: object|null, events?: object[], cwd?: string, now?: string}} input
+ */
+export function computeState({ goal, plan = null, events = [], cwd = process.cwd(), now = new Date().toISOString() }) {
+  const warnings = [];
+
+  // 1) Parse events. A malformed event is reported, never applied.
+  const parsedEvents = [];
+  events.forEach((raw, index) => {
+    const res = EventSchema.safeParse(raw);
+    if (res.success) {
+      parsedEvents.push({ ...res.data, _index: index });
+    } else {
+      const message = res.error.issues
+        .map((issue) => `[${issue.params?.code ?? issue.code}] ${issue.path.join('.')}: ${issue.message}`)
+        .join('; ');
+      warnings.push({ code: 'invalid-event', path: `events.${index}`, message: `event skipped: ${message}` });
+    }
+  });
+
+  // 2) Goal criteria table.
   const criteria = {};
-  for (const criterion of goal.success_criteria) {
-    criteria[criterion.id] = {
-      id: criterion.id,
-      text: criterion.text,
-      required: criterion.required,
+  for (const c of goal.success_criteria) {
+    criteria[c.id] = {
+      id: c.id,
+      text: c.text,
+      required: c.required !== false,
       covered: false,
-      covered_by: [],
       claimed_by: [],
+      covered_by: [],
     };
   }
 
+  // 3) Claims: verify every evidence pointer against the working tree.
+  const planNodes = Array.isArray(plan?.nodes) ? plan.nodes : [];
+  const nodeById = new Map(planNodes.map((node) => [node.id, node]));
+  const claims = [];
+  const claimsByNode = new Map();
+  const offplan = [];
+  const usedIds = new Set();
+  let claimCounter = 0;
+
+  for (const ev of parsedEvents) {
+    if (ev.type !== 'claim') continue;
+    claimCounter += 1;
+    let id = ev.claim_id ?? `c-${String(claimCounter).padStart(3, '0')}`;
+    if (usedIds.has(id)) {
+      warnings.push({ code: 'duplicate-claim-id', path: `events.${ev._index}`, message: `claim id "${id}" reused; renamed to "${id}#${claimCounter}"` });
+      id = `${id}#${claimCounter}`;
+    }
+    usedIds.add(id);
+
+    const evidence = ev.evidence.map((item) => {
+      const result = verifyEvidence(item, cwd);
+      return {
+        kind: item.kind,
+        path: item.path ?? null,
+        commit: result.commit ?? item.commit ?? null,
+        cmd: item.cmd ?? null,
+        exit: item.exit ?? null,
+        sha256: item.sha256 ?? null,
+        actual_sha256: result.actual_sha256 ?? null,
+        status: result.status,
+        detail: result.detail,
+      };
+    });
+    const counts = countStatuses(evidence, ['verified', 'recorded', 'invalid', 'stale']);
+    let status;
+    if (counts.stale > 0) status = 'stale';
+    else if (counts.invalid > 0) status = 'invalid';
+    else if (counts.verified > 0) status = 'verified';
+    else if (counts.recorded > 0) status = 'linked';
+    else status = 'unverified';
+
+    const claim = {
+      id,
+      node: ev.node,
+      text: ev.text,
+      status,
+      route: ev.route ?? null,
+      actor: ev.actor ?? 'agent',
+      ts: ev.ts ?? null,
+      evidence,
+    };
+    claims.push(claim);
+    if (nodeById.has(ev.node)) {
+      if (!claimsByNode.has(ev.node)) claimsByNode.set(ev.node, []);
+      claimsByNode.get(ev.node).push(claim);
+    } else {
+      offplan.push({
+        type: 'claim',
+        id,
+        node: ev.node,
+        text: ev.text,
+        status,
+        ts: claim.ts,
+      });
+    }
+  }
+
+  // 4) Observations: they can only wake a node up, never satisfy it.
+  const observedNodes = new Set();
+  for (const ev of parsedEvents) {
+    if (ev.type !== 'observation') continue;
+    if (nodeById.has(ev.node)) {
+      observedNodes.add(ev.node);
+    } else {
+      offplan.push({
+        type: 'observation',
+        node: ev.node,
+        text: ev.text,
+        ts: ev.ts ?? null,
+      });
+    }
+  }
+
+  // 5) Criterion coverage: only verified claims count.
+  for (const claim of claims) {
+    const node = nodeById.get(claim.node);
+    if (!node) continue;
+    for (const cid of node.criteria ?? []) {
+      const crit = criteria[cid];
+      if (!crit) continue;
+      crit.claimed_by.push(claim.id);
+      if (claim.status === 'verified') {
+        crit.covered = true;
+        crit.covered_by.push(claim.id);
+      }
+    }
+  }
+
+  // Which claim statuses touch a required criterion (through any plan node)?
+  const requiredIds = new Set(Object.values(criteria).filter((c) => c.required).map((c) => c.id));
+  const claimsTouchingRequired = claims.filter((claim) => {
+    const node = nodeById.get(claim.node);
+    return node !== undefined && (node.criteria ?? []).some((cid) => requiredIds.has(cid));
+  });
+
+  // 6) Node statuses.
   const nodes = {};
-  const planNodes = plan?.nodes ?? [];
   for (const node of planNodes) {
-    nodes[node.id] = node.kind === 'start' ? 'done' : 'pending';
+    if (node.kind === 'start') {
+      nodes[node.id] = 'done';
+      continue;
+    }
+    const nodeClaims = claimsByNode.get(node.id) ?? [];
+    const statuses = new Set(nodeClaims.map((c) => c.status));
+
+    if (node.kind === 'goal') {
+      const required = goal.success_criteria.filter((c) => c.required !== false);
+      const covered = required.filter((c) => criteria[c.id]?.covered === true).length;
+      if (required.length > 0 && covered === required.length) {
+        nodes[node.id] = 'done';
+      } else if (claimsTouchingRequired.some((c) => c.status === 'stale')) {
+        nodes[node.id] = 'stale';
+      } else if (claimsTouchingRequired.some((c) => c.status === 'invalid')) {
+        nodes[node.id] = 'failed';
+      } else if (covered > 0 || nodeClaims.length > 0) {
+        nodes[node.id] = 'active';
+      } else {
+        nodes[node.id] = 'pending';
+      }
+      continue;
+    }
+
+    if (statuses.has('verified')) nodes[node.id] = 'done';
+    else if (statuses.has('stale')) nodes[node.id] = 'stale';
+    else if (statuses.has('invalid')) nodes[node.id] = 'failed';
+    else if (statuses.has('linked') || statuses.has('unverified') || observedNodes.has(node.id)) nodes[node.id] = 'active';
+    else nodes[node.id] = 'pending';
   }
 
   const counts = { pending: 0, active: 0, done: 0, stale: 0, failed: 0, total: planNodes.length };
@@ -43,18 +211,30 @@ export function computeState({ goal, plan, events = [], now = new Date().toISOSt
       budget: goal.budget ?? null,
     },
     plan: plan
-      ? {
-          version: plan.version,
-          goal_id: plan.goal_id,
-          nodes: planNodes,
-          edges: plan.edges,
-          routes: plan.routes,
-        }
+      ? { version: plan.version, goal_id: plan.goal_id, nodes: planNodes, edges: plan.edges, routes: plan.routes }
       : null,
     nodes,
-    claims: [],
-    offplan: [],
+    claims,
+    offplan,
     verdicts: [],
     counts,
+    claim_counts: countStatuses(claims, CLAIM_STATUSES),
+    warnings,
   };
+}
+
+/** Drift lines used by `verify` and `verify --strict`. */
+export function computeDrift(state) {
+  const drift = [];
+  for (const claim of state.claims) {
+    if (claim.status === 'stale') {
+      drift.push(`claim ${claim.id} on node ${claim.node} is stale (evidence changed since it was claimed)`);
+    } else if (claim.status === 'invalid') {
+      drift.push(`claim ${claim.id} on node ${claim.node} has invalid evidence`);
+    }
+  }
+  for (const item of state.offplan) {
+    drift.push(`off-plan ${item.type} ${item.id ? `${item.id} ` : ''}targets unknown node "${item.node}"`);
+  }
+  return drift;
 }

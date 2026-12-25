@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { GoalSchema } from './schema/goal.js';
+import { ClaimEventSchema, EvidenceSchema } from './schema/event.js';
 import { validatePlan, formatZodIssues } from './core/validate-plan.js';
+import { resolveCommit } from './core/evidence.js';
 import {
   StoreError,
   appendEvent,
@@ -12,11 +14,12 @@ import {
   readLatestPlan,
   resetProject,
   resolveRoot,
+  writeJsonAtomic,
   writeGoal,
   writePlanVersion,
 } from './core/store.js';
-import { computeState } from './core/state.js';
-import { sha256Text } from './core/hash.js';
+import { computeDrift, computeState } from './core/state.js';
+import { sha256File, sha256Text } from './core/hash.js';
 
 const VERSION = '0.0.1';
 
@@ -106,9 +109,18 @@ export function formatStatusText(state) {
   }
   if (state.claims.length > 0) {
     lines.push('');
-    lines.push(`Claims: ${state.claims.length} total`);
+    const tally = state.claim_counts ?? {};
+    const tallyText = Object.entries(tally)
+      .filter(([, n]) => n > 0)
+      .map(([status, n]) => `${n} ${status}`)
+      .join(', ');
+    lines.push(`Claims: ${state.claims.length}${tallyText ? ` (${tallyText})` : ''}`);
     for (const claim of state.claims) {
       lines.push(`  ${claim.id} ${claim.node} ${claim.status} — ${claim.text}`);
+      for (const ev of claim.evidence) {
+        const target = ev.kind === 'git' ? ev.commit : ev.kind === 'test' ? ev.cmd : ev.path;
+        lines.push(`      ${ev.kind} ${target ?? '-'} — ${ev.status}`);
+      }
     }
   }
   return `${lines.join('\n')}\n`;
@@ -249,18 +261,179 @@ function planImport(rest) {
 
 // -------------------------------------------------------------- status ------
 
-function cmdStatus(argv) {
-  const parsed = parse(argv, { json: { type: 'boolean' }, now: { type: 'string' } });
-  const root = resolveRoot(process.cwd());
+/**
+ * Recompute state from goal + plan + events and persist it to state.json.
+ * Every command that reports progress goes through here; state.json is
+ * always a pure projection of the append-only log.
+ */
+function deriveAndPersist(root, { now } = {}) {
   const goal = readGoal(root);
   if (!goal) throw new CliError('not initialized: run "goalnav init ..." first', EXIT.USAGE);
   const plan = readLatestPlan(root);
-  const state = computeState({ goal, plan, events: readEvents(root), now: parsed.values.now });
+  const state = computeState({
+    goal,
+    plan,
+    events: readEvents(root),
+    cwd: process.cwd(),
+    ...(now !== undefined ? { now } : {}),
+  });
+  writeJsonAtomic(path.join(root, 'state.json'), state);
+  return state;
+}
+
+function cmdStatus(argv) {
+  const parsed = parse(argv, { json: { type: 'boolean' }, now: { type: 'string' } });
+  const root = resolveRoot(process.cwd());
+  const state = deriveAndPersist(root, { now: parsed.values.now });
   if (parsed.values.json) {
     process.stdout.write(`${JSON.stringify(state, null, 2)}\n`);
     return EXIT.OK;
   }
   process.stdout.write(formatStatusText(state));
+  return EXIT.OK;
+}
+
+// ---------------------------------------------------------------- claim -----
+
+function parseEvidenceInputs(rawList) {
+  const items = [];
+  for (const raw of rawList ?? []) {
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (err) {
+      throw new CliError(`invalid --evidence JSON: ${err.message}`, EXIT.VALIDATION);
+    }
+    const list = Array.isArray(parsed) ? parsed : [parsed];
+    for (const item of list) {
+      const res = EvidenceSchema.safeParse(item);
+      if (!res.success) {
+        const detail = res.error.issues
+          .map((issue) => `[${issue.params?.code ?? issue.code}] ${issue.path.join('.') || '(root)'}: ${issue.message}`)
+          .join('; ');
+        throw new CliError(`invalid evidence: ${detail}`, EXIT.VALIDATION);
+      }
+      items.push(res.data);
+    }
+  }
+  return items;
+}
+
+/** Snapshot what is cheap to snapshot now: file digests and full commit shas. */
+function snapshotEvidence(items, cwd) {
+  return items.map((item) => {
+    const ev = { ...item };
+    if ((ev.kind === 'file' || ev.kind === 'artifact') && ev.sha256 === undefined) {
+      try {
+        const abs = path.resolve(cwd, ev.path);
+        if (existsSync(abs) && statSync(abs).isFile()) ev.sha256 = sha256File(abs);
+      } catch {
+        // let verify report it as invalid
+      }
+    }
+    if (ev.kind === 'git') {
+      const full = resolveCommit(ev.commit, cwd);
+      if (full) ev.commit = full;
+    }
+    return ev;
+  });
+}
+
+function cmdClaim(argv) {
+  const parsed = parse(argv, {
+    node: { type: 'string' },
+    text: { type: 'string' },
+    evidence: { type: 'string', multiple: true },
+    route: { type: 'string' },
+    actor: { type: 'string' },
+    now: { type: 'string' },
+  });
+  const { node, text, route } = parsed.values;
+  if (!node || !text) {
+    throw new CliError(
+      'usage: goalnav claim --node <id> --text "<claim>" [--evidence <json>]... [--route <id>]',
+      EXIT.USAGE,
+    );
+  }
+  const cwd = process.cwd();
+  const root = resolveRoot(cwd);
+  const goal = readGoal(root);
+  if (!goal) throw new CliError('not initialized: run "goalnav init ..." first', EXIT.USAGE);
+  const plan = readLatestPlan(root);
+  if (!plan) {
+    throw new CliError('no plan imported: run "goalnav plan import <plan.json>" first', EXIT.USAGE);
+  }
+
+  const knownNodes = plan.nodes.map((n) => n.id);
+  if (!knownNodes.includes(node)) {
+    throw new CliError(`unknown node "${node}" in plan v${plan.version} (known: ${knownNodes.join(', ')})`, EXIT.VALIDATION);
+  }
+  const knownRoutes = plan.routes.map((r) => r.id);
+  if (route !== undefined && !knownRoutes.includes(route)) {
+    throw new CliError(`unknown route "${route}" (known: ${knownRoutes.join(', ')})`, EXIT.VALIDATION);
+  }
+
+  const evidence = snapshotEvidence(parseEvidenceInputs(parsed.values.evidence), cwd);
+  const actor = parsed.values.actor ?? 'agent';
+  const ts = parsed.values.now ?? new Date().toISOString();
+  const draft = {
+    type: 'claim',
+    ts,
+    node,
+    text,
+    evidence,
+    ...(route !== undefined ? { route } : {}),
+    actor,
+  };
+  const checked = ClaimEventSchema.safeParse(draft);
+  if (!checked.success) {
+    const detail = checked.error.issues
+      .map((issue) => `[${issue.params?.code ?? issue.code}] ${issue.path.join('.') || '(root)'}: ${issue.message}`)
+      .join('; ');
+    throw new CliError(`invalid claim: ${detail}`, EXIT.VALIDATION);
+  }
+
+  appendEvent(root, checked.data);
+  const state = deriveAndPersist(root, { now: ts });
+  const claim = state.claims.at(-1);
+  process.stdout.write(`claim ${claim.id} on node "${node}": ${claim.status}\n`);
+  if (claim.evidence.length === 0) {
+    process.stdout.write('  (no evidence)\n');
+  } else {
+    for (const ev of claim.evidence) {
+      const target = ev.kind === 'git' ? ev.commit : ev.kind === 'test' ? ev.cmd : ev.path;
+      process.stdout.write(`  ${ev.kind} ${target ?? '-'} — ${ev.status} (${ev.detail})\n`);
+    }
+  }
+  process.stdout.write(`node "${node}": ${state.nodes[node] ?? 'offplan'}\n`);
+  return EXIT.OK;
+}
+
+// --------------------------------------------------------------- verify -----
+
+function cmdVerify(argv) {
+  const parsed = parse(argv, { strict: { type: 'boolean' }, now: { type: 'string' } });
+  const root = resolveRoot(process.cwd());
+  const state = deriveAndPersist(root, { now: parsed.values.now });
+  const c = state.counts;
+  process.stdout.write(
+    `plan v${state.plan_version ?? '-'}: ${c.total} nodes — ${c.done} done, ${c.active} active, ${c.pending} pending, ${c.stale} stale, ${c.failed} failed\n`,
+  );
+  const tally = state.claim_counts ?? {};
+  const tallyText = Object.entries(tally)
+    .filter(([, n]) => n > 0)
+    .map(([status, n]) => `${n} ${status}`)
+    .join(', ');
+  process.stdout.write(`claims: ${state.claims.length}${tallyText ? ` (${tallyText})` : ''}\n`);
+  const required = Object.values(state.goal.criteria).filter((cc) => cc.required);
+  const covered = required.filter((cc) => cc.covered).length;
+  process.stdout.write(`criteria: ${covered}/${required.length} required covered\n`);
+  const drift = computeDrift(state);
+  for (const line of drift) process.stdout.write(`drift: ${line}\n`);
+  if (parsed.values.strict && drift.length > 0) {
+    process.stdout.write(`strict: ${drift.length} drift item(s)\n`);
+    return EXIT.DRIFT;
+  }
   return EXIT.OK;
 }
 
@@ -275,8 +448,8 @@ function notImplemented(name) {
 const COMMANDS = {
   init: cmdInit,
   plan: cmdPlan,
-  claim: notImplemented('claim'),
-  verify: notImplemented('verify'),
+  claim: cmdClaim,
+  verify: cmdVerify,
   status: cmdStatus,
   open: notImplemented('open'),
 };
