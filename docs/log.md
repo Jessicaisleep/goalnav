@@ -62,3 +62,41 @@
 - W2 第一件事：补 `observe`、证据 re-check（test 可重跑）与确定性重放 fixture；把 W1 临时派生的 `warnings`/`counts` 字段固定成契约并加回放测试。
 - 遗留风险：`state.json` 与视图都是派生物，当前没有单独记录派生耗时；视图无交互式筛选（W2 再做）。
 - 交付物核对：README、4 ADR、AGENTS 片段、seed.md、log.md、截图、53 测试、smoke 11/11、tag v0.0.1 —— 与第一周任务一致。
+
+## 2026-12-25 · W2 D1 事件 schema v1 扩展
+
+- 做了什么：`src/schema/event.js` 增 observation（kind/summary/data，兼容旧 text 别名、legacy evidence 忽略）/ anchor / plan.approve，plan.import 加可选 reason；goal.update 收紧为 human；所有事件加可选 id；store `appendEvent` 按 id 幂等。observation 的 summary 必填下沉到 union 的 superRefine（zod discriminatedUnion 成员不能是 ZodEffects）。
+- 怎么验证：`tests/w2.test.js` schema + store 用例通过（默认值、必填、actor 约束、id 去重）。
+- 阻塞：无。
+
+## 2026-12-25 · W2 D2 状态派生与 off-plan 归集
+
+- 做了什么：`src/core/state.js` 输出 observations/anchors/plan_approved/offplan_counts；observation 与 anchor 只触发 active；off-plan 的 claim/observation/anchor 统一进 offplan 并单列计数；goal.update 非 human 记 invalid-event 警告；drift 文案对 off-plan anchor/observation 细分且保持旧正则兼容。
+- 怎么验证：`tests/state.test.js` 旧 53 用例未改动通过；`tests/w2.test.js` 新增状态用例（observation 不覆盖标准、off-plan 计数、approve sha 绑定、invalid actor）。
+- 阻塞：无。
+
+## 2026-12-25 · W2 D3 CLI observe / anchor / approve
+
+- 做了什么：`src/cli.js` 新增 observe（summary 必填、--data 必须对象、--id 幂等）、anchor（resolveCommit 归一 40 位 sha，未知 commit 退出 2）、approve（绑定最新/指定计划 sha，幂等）；`deriveState`/`deriveAndPersist` 抽离。
+- 怎么验证：临时项目跑 observe 已知/未知节点、anchor HEAD、approve 两次；对应 CLI 用例全过。
+- 阻塞：无。
+
+## 2026-12-25 · W2 D4 证据 re-check（test 可重跑）
+
+- 做了什么：`src/core/evidence.js` 增 `runTestCommand`（shell spawnSync，超时 124、启动失败 127）与 `verifyTestEvidence`；`verify --rerun [--timeout]` 重跑 test 证据并本次展示，state.json 保持纯投影；`state.js computeState` 接受 rerun Map，逐证据标 `rechecked`。
+- 怎么验证：重跑成功/失败用例（strict 退出 4），并断言 state.json 中证据仍为 recorded 而展示为 verified。
+- 阻塞：无。
+
+## 2026-12-25 · W2 D5 重放、serve、实时视图、收尾
+
+- 做了什么：`src/core/replay.js`（前缀重放、按前缀内最新 plan 版本、不落盘）；`src/core/serve.js`（GET / 现场派生 live HTML、GET /version 指纹、只读无 CORS、405/404/500）；render.js payload/侧栏/页头更新，live 模式每 2s 轮询且页面隐藏时暂停；`examples/w2-fixture` 8 节点 fixture + 确定性生成脚本；serve/w2 测试；README/周计划/第二周任务/log 更新；package 升 0.0.2。
+- 怎么验证：`node --test` 79 pass / 0 fail；`node scripts/smoke.mjs` 11/11；fixture 重放两次 stdout 一致并与 expected-state.json 深比较相等。
+- 阻塞：无。
+
+## W2 复盘（5 行）
+
+- 砍了什么：没做 `open --watch`（按二选一选 `serve`）；replay 只输出不落盘；off-plan 的 `claim` 仍被 `claim` 命令的“节点必须存在”拒绝，游离 claim 仅支持外部写入事件流后由派生归集。
+- 意外发现：zod discriminatedUnion 成员不能含 ZodEffects（superRefine 会炸成 `Cannot read properties of undefined (reading 'type')`），观察的 summary 必填只能放到 union 后再 refine；另外 `state.claims` 保留全部 claim（含 off-plan），路线仅通过 claimsByNode 与 nodeById 隔离，测试断言需按此语义写。
+- 可复用的点：所有追加命令都走「校验 → append → derive → 写 state.json」，派生的 now 统一用事件 ts，保证两次派生字节一致。
+- 遗留风险：serve 无鉴权（仅 127.0.0.1 默认绑定，--host 0.0.0.0 需自担）；replay 版 `replayState` 不读旧 plan.vN 中已删版本（版本缺失时报错/空 plan 分支待 W3+ 校验）。
+- W3 第一件事：落 `src/core/direction.js` 四态规则 + `goalnav check` + goal 哈希篡改监测 + 10 题评测种子与 metrics 脚本（硬门禁 precision≥80%/recall≥60%/误停≤15%）。
