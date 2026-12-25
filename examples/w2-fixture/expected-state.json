@@ -1,0 +1,272 @@
+{
+  "goal_id": "g-w2-fixture",
+  "plan_version": 1,
+  "generated_at": "2026-12-25T12:00:00.000Z",
+  "goal": {
+    "id": "g-w2-fixture",
+    "statement": "8 节点计划执行到第 4 个节点时可确定性重放",
+    "criteria": {
+      "sc1": {
+        "id": "sc1",
+        "text": "前四步产物落地",
+        "required": true,
+        "covered": true,
+        "claimed_by": [
+          "c-001",
+          "c-002",
+          "c-003",
+          "c-004"
+        ],
+        "covered_by": [
+          "c-001",
+          "c-002",
+          "c-003",
+          "c-004"
+        ]
+      },
+      "sc2": {
+        "id": "sc2",
+        "text": "第五步也已开始",
+        "required": true,
+        "covered": false,
+        "claimed_by": [],
+        "covered_by": []
+      }
+    },
+    "constraints": [
+      {
+        "id": "c1",
+        "text": "不修改历史事件"
+      }
+    ],
+    "budget": null
+  },
+  "plan": {
+    "version": 1,
+    "goal_id": "g-w2-fixture",
+    "nodes": [
+      {
+        "id": "start",
+        "kind": "start",
+        "title": "开始",
+        "criteria": []
+      },
+      {
+        "id": "n1",
+        "kind": "step",
+        "title": "采集需求",
+        "criteria": [
+          "sc1"
+        ]
+      },
+      {
+        "id": "n2",
+        "kind": "step",
+        "title": "设计方案",
+        "criteria": [
+          "sc1"
+        ]
+      },
+      {
+        "id": "n3",
+        "kind": "step",
+        "title": "实现核心",
+        "criteria": [
+          "sc1"
+        ]
+      },
+      {
+        "id": "n4",
+        "kind": "step",
+        "title": "编写测试",
+        "criteria": [
+          "sc1"
+        ]
+      },
+      {
+        "id": "n5",
+        "kind": "step",
+        "title": "集成验证",
+        "criteria": [
+          "sc2"
+        ]
+      },
+      {
+        "id": "n6",
+        "kind": "step",
+        "title": "收尾发布",
+        "criteria": [
+          "sc2"
+        ]
+      },
+      {
+        "id": "goal",
+        "kind": "goal",
+        "title": "目标达成",
+        "criteria": []
+      }
+    ],
+    "edges": [
+      {
+        "from": "start",
+        "to": "n1"
+      },
+      {
+        "from": "n1",
+        "to": "n2"
+      },
+      {
+        "from": "n2",
+        "to": "n3"
+      },
+      {
+        "from": "n3",
+        "to": "n4"
+      },
+      {
+        "from": "n4",
+        "to": "n5"
+      },
+      {
+        "from": "n5",
+        "to": "n6"
+      },
+      {
+        "from": "n6",
+        "to": "goal"
+      }
+    ],
+    "routes": []
+  },
+  "nodes": {
+    "start": "done",
+    "n1": "done",
+    "n2": "done",
+    "n3": "done",
+    "n4": "done",
+    "n5": "pending",
+    "n6": "pending",
+    "goal": "active"
+  },
+  "claims": [
+    {
+      "id": "c-001",
+      "node": "n1",
+      "text": "n1 完成：需求清单：目标、成功标准与约束。",
+      "status": "verified",
+      "route": null,
+      "actor": "agent",
+      "ts": "2026-12-25T11:00:10.000Z",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "work/step1.txt",
+          "commit": null,
+          "cmd": null,
+          "exit": null,
+          "sha256": "5ce05e7682e7c08085a77b1cb7f460a1d3e3cc110339041edc94b677b08dc0d2",
+          "actual_sha256": "5ce05e7682e7c08085a77b1cb7f460a1d3e3cc110339041edc94b677b08dc0d2",
+          "status": "verified",
+          "detail": "work/step1.txt sha256 5ce05e7682e7c08085a77b1cb7f460a1d3e3cc110339041edc94b677b08dc0d2",
+          "rechecked": false
+        }
+      ]
+    },
+    {
+      "id": "c-002",
+      "node": "n2",
+      "text": "n2 完成：设计方案：事件流驱动状态派生。",
+      "status": "verified",
+      "route": null,
+      "actor": "agent",
+      "ts": "2026-12-25T11:00:11.000Z",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "work/step2.txt",
+          "commit": null,
+          "cmd": null,
+          "exit": null,
+          "sha256": "7d88701a96f2bd4f907e26b3bec937ce513cf37d88f419e295c0621db30302b7",
+          "actual_sha256": "7d88701a96f2bd4f907e26b3bec937ce513cf37d88f419e295c0621db30302b7",
+          "status": "verified",
+          "detail": "work/step2.txt sha256 7d88701a96f2bd4f907e26b3bec937ce513cf37d88f419e295c0621db30302b7",
+          "rechecked": false
+        }
+      ]
+    },
+    {
+      "id": "c-003",
+      "node": "n3",
+      "text": "n3 完成：核心实现：computeState 纯函数。",
+      "status": "verified",
+      "route": null,
+      "actor": "agent",
+      "ts": "2026-12-25T11:00:12.000Z",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "work/step3.txt",
+          "commit": null,
+          "cmd": null,
+          "exit": null,
+          "sha256": "86419e998405535bf63e27bac37e43f12400f06bfc4dacf158efc81f34d832b3",
+          "actual_sha256": "86419e998405535bf63e27bac37e43f12400f06bfc4dacf158efc81f34d832b3",
+          "status": "verified",
+          "detail": "work/step3.txt sha256 86419e998405535bf63e27bac37e43f12400f06bfc4dacf158efc81f34d832b3",
+          "rechecked": false
+        }
+      ]
+    },
+    {
+      "id": "c-004",
+      "node": "n4",
+      "text": "n4 完成：测试：fixture 前缀重放一致性。",
+      "status": "verified",
+      "route": null,
+      "actor": "agent",
+      "ts": "2026-12-25T11:00:13.000Z",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "work/step4.txt",
+          "commit": null,
+          "cmd": null,
+          "exit": null,
+          "sha256": "c62663f62b02bf7c16ba6c8e42b78e98ce4252ea9321da744596a1f7b55fe3d8",
+          "actual_sha256": "c62663f62b02bf7c16ba6c8e42b78e98ce4252ea9321da744596a1f7b55fe3d8",
+          "status": "verified",
+          "detail": "work/step4.txt sha256 c62663f62b02bf7c16ba6c8e42b78e98ce4252ea9321da744596a1f7b55fe3d8",
+          "rechecked": false
+        }
+      ]
+    }
+  ],
+  "observations": [],
+  "anchors": [],
+  "offplan": [],
+  "offplan_counts": {
+    "total": 0,
+    "claim": 0,
+    "observation": 0,
+    "anchor": 0
+  },
+  "plan_approved": null,
+  "verdicts": [],
+  "counts": {
+    "pending": 2,
+    "active": 1,
+    "done": 5,
+    "stale": 0,
+    "failed": 0,
+    "total": 8
+  },
+  "claim_counts": {
+    "verified": 4,
+    "linked": 0,
+    "unverified": 0,
+    "stale": 0,
+    "invalid": 0
+  },
+  "warnings": []
+}

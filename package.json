@@ -1,6 +1,6 @@
 {
   "name": "goalnav",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "GPS navigator for long-horizon AI agents: goal-anchored DAG, evidence-bound progress, drift/detour verdicts",
   "type": "module",
   "bin": {

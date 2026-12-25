@@ -1,0 +1,1 @@
+核心实现：computeState 纯函数。

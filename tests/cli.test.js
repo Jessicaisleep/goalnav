@@ -22,12 +22,13 @@ function cli(args, cwd) {
 }
 
 test('help and version work', () => {
+  const pkgVersion = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
   const version = cli(['--version'], ROOT);
   assert.equal(version.status, 0);
-  assert.equal(version.stdout.trim(), '0.0.1');
+  assert.equal(version.stdout.trim(), pkgVersion);
   const help = cli(['--help'], ROOT);
   assert.equal(help.status, 0);
-  assert.match(help.stdout, /goalnav 0\.0\.1/);
+  assert.ok(help.stdout.includes(`goalnav ${pkgVersion}`));
   const unknown = cli(['frobnicate'], ROOT);
   assert.equal(unknown.status, 1);
   assert.match(unknown.stderr, /unknown command/);

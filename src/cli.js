@@ -4,15 +4,22 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'no
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { GoalSchema } from './schema/goal.js';
-import { ClaimEventSchema, EvidenceSchema } from './schema/event.js';
+import {
+  AnchorEventSchema,
+  ClaimEventSchema,
+  EvidenceSchema,
+  ObservationEventSchema,
+  PlanApproveEventSchema,
+} from './schema/event.js';
 import { validatePlan, formatZodIssues } from './core/validate-plan.js';
-import { resolveCommit } from './core/evidence.js';
+import { resolveCommit, runTestCommand } from './core/evidence.js';
 import {
   StoreError,
   appendEvent,
   readEvents,
   readGoal,
   readLatestPlan,
+  readPlanVersion,
   resetProject,
   resolveRoot,
   writeJsonAtomic,
@@ -20,10 +27,12 @@ import {
   writePlanVersion,
 } from './core/store.js';
 import { computeDrift, computeState } from './core/state.js';
+import { replayState } from './core/replay.js';
+import { startGoalnavServer } from './core/serve.js';
 import { sha256File, sha256Text } from './core/hash.js';
 import { renderHtml } from './view/render.js';
 
-const VERSION = '0.0.1';
+const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
 export const EXIT = { OK: 0, USAGE: 1, VALIDATION: 2, DRIFT: 4, STORE: 5 };
 
@@ -37,9 +46,14 @@ Commands:
   init      Initialize .goalnav/ from a goal charter
   plan      Validate or import a plan DAG (plan validate | plan import)
   claim     Append a progress claim bound to evidence
-  verify    Re-verify all evidence and write state.json
+  observe   Append an observation event (off-plan when node is missing/unknown)
+  anchor    Bind a plan node to a git commit
+  approve   Human sign-off on the latest imported plan version
+  verify    Re-verify all evidence and write state.json (--rerun re-runs test cmds)
   status    Show derived progress (--json for machine output)
   open      Render and open the offline HTML view
+  replay    Rebuild state as of an event index (--at <eventIndex>)
+  serve     Read-only local UI with live reload (127.0.0.1:3199)
 
 Options:
   -h, --help       Show this help
@@ -99,6 +113,15 @@ export function formatStatusText(state) {
   const required = Object.values(state.goal.criteria).filter((c) => c.required);
   const covered = required.filter((c) => c.covered).length;
   lines.push(`Criteria: ${covered}/${required.length} required covered`);
+  const op = state.offplan_counts ?? { total: (state.offplan ?? []).length };
+  if (op.total > 0) {
+    lines.push(
+      `Off-plan: ${op.total} event(s) (claim ${op.claim ?? 0}, observation ${op.observation ?? 0}, anchor ${op.anchor ?? 0})`,
+    );
+  }
+  if (state.plan_approved && state.plan_approved.version === state.plan_version) {
+    lines.push(`Plan approved: v${state.plan_approved.version} (human, ${state.plan_approved.sha256.slice(0, 12)}…)`);
+  }
 
   const nodes = state.plan?.nodes ?? [];
   if (nodes.length > 0) {
@@ -268,17 +291,22 @@ function planImport(rest) {
  * Every command that reports progress goes through here; state.json is
  * always a pure projection of the append-only log.
  */
-function deriveAndPersist(root, { now } = {}) {
+function deriveState(root, { now, rerun = null } = {}) {
   const goal = readGoal(root);
   if (!goal) throw new CliError('not initialized: run "goalnav init ..." first', EXIT.USAGE);
   const plan = readLatestPlan(root);
-  const state = computeState({
+  return computeState({
     goal,
     plan,
     events: readEvents(root),
     cwd: process.cwd(),
     ...(now !== undefined ? { now } : {}),
+    rerun,
   });
+}
+
+function deriveAndPersist(root, { now } = {}) {
+  const state = deriveState(root, { now });
   writeJsonAtomic(path.join(root, 'state.json'), state);
   return state;
 }
@@ -348,6 +376,7 @@ function cmdClaim(argv) {
     evidence: { type: 'string', multiple: true },
     route: { type: 'string' },
     actor: { type: 'string' },
+    id: { type: 'string' },
     now: { type: 'string' },
   });
   const { node, text, route } = parsed.values;
@@ -386,6 +415,7 @@ function cmdClaim(argv) {
     evidence,
     ...(route !== undefined ? { route } : {}),
     actor,
+    ...(parsed.values.id !== undefined ? { id: parsed.values.id } : {}),
   };
   const checked = ClaimEventSchema.safeParse(draft);
   if (!checked.success) {
@@ -414,9 +444,45 @@ function cmdClaim(argv) {
 // --------------------------------------------------------------- verify -----
 
 function cmdVerify(argv) {
-  const parsed = parse(argv, { strict: { type: 'boolean' }, now: { type: 'string' } });
+  const parsed = parse(argv, {
+    strict: { type: 'boolean' },
+    rerun: { type: 'boolean' },
+    timeout: { type: 'string' },
+    now: { type: 'string' },
+  });
   const root = resolveRoot(process.cwd());
-  const state = deriveAndPersist(root, { now: parsed.values.now });
+  const baseState = deriveAndPersist(root, { now: parsed.values.now });
+  let state = baseState;
+
+  if (parsed.values.rerun) {
+    const timeoutMs = parsed.values.timeout === undefined ? 120000 : Number(parsed.values.timeout);
+    if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+      throw new CliError('--timeout must be a positive number of milliseconds', EXIT.USAGE);
+    }
+    const rerun = new Map();
+    const lines = [];
+    let passed = 0;
+    let total = 0;
+    for (const claim of baseState.claims) {
+      claim.evidence.forEach((ev, index) => {
+        if (ev.kind !== 'test' || typeof ev.cmd !== 'string' || ev.cmd.trim() === '') return;
+        total += 1;
+        const result = runTestCommand(ev.cmd, process.cwd(), timeoutMs);
+        rerun.set(`${claim.id}:${index}`, { exit: result.exit });
+        if (result.exit === 0) passed += 1;
+        const tail = result.output.trim().split(/\r?\n/).filter(Boolean).at(-1) ?? '';
+        lines.push(
+          `recheck ${claim.id} [test] "${ev.cmd}" → re-executed exit ${result.exit}${tail ? ` (${tail})` : ''}`,
+        );
+      });
+    }
+    state = deriveState(root, { now: parsed.values.now, rerun });
+    process.stdout.write(`recheck: ${passed}/${total} test command(s) passed\n`);
+    for (const line of lines) process.stdout.write(`${line}\n`);
+    if (total === 0) process.stdout.write('recheck: no test evidence recorded in any claim\n');
+    // state.json keeps the pure projection (re-execution results are transient:
+    // the next plain `status`/`verify` must not silently show them as verified).
+  }
   const c = state.counts;
   process.stdout.write(
     `plan v${state.plan_version ?? '-'}: ${c.total} nodes — ${c.done} done, ${c.active} active, ${c.pending} pending, ${c.stale} stale, ${c.failed} failed\n`,
@@ -474,16 +540,249 @@ function cmdOpen(argv) {
   return EXIT.OK;
 }
 
+function zodIssues(error) {
+  return error.issues
+    .map((issue) => `[${issue.params?.code ?? issue.code}] ${issue.path.join('.') || '(root)'}: ${issue.message}`)
+    .join('; ');
+}
+
+// ------------------------------------------------------------- observe ------
+
+function cmdObserve(argv) {
+  const parsed = parse(argv, {
+    node: { type: 'string' },
+    kind: { type: 'string' },
+    summary: { type: 'string' },
+    text: { type: 'string' },
+    data: { type: 'string' },
+    actor: { type: 'string' },
+    id: { type: 'string' },
+    now: { type: 'string' },
+  });
+  const summary = parsed.values.summary ?? parsed.values.text;
+  if (!summary) {
+    throw new CliError(
+      'usage: goalnav observe --kind <kind> --summary "<text>" [--node <id>] [--data <json>]',
+      EXIT.USAGE,
+    );
+  }
+  const cwd = process.cwd();
+  const root = resolveRoot(cwd);
+  const goal = readGoal(root);
+  if (!goal) throw new CliError('not initialized: run "goalnav init ..." first', EXIT.USAGE);
+  let data;
+  if (parsed.values.data !== undefined) {
+    try {
+      data = JSON.parse(parsed.values.data);
+    } catch (err) {
+      throw new CliError(`invalid --data JSON: ${err.message}`, EXIT.VALIDATION);
+    }
+    if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+      throw new CliError('--data must be a JSON object', EXIT.VALIDATION);
+    }
+  }
+  const ts = parsed.values.now ?? new Date().toISOString();
+  const draft = {
+    type: 'observation',
+    ts,
+    kind: parsed.values.kind ?? 'note',
+    summary,
+    actor: parsed.values.actor ?? 'agent',
+    ...(parsed.values.node !== undefined ? { node: parsed.values.node } : {}),
+    ...(data !== undefined ? { data } : {}),
+    ...(parsed.values.id !== undefined ? { id: parsed.values.id } : {}),
+  };
+  const checked = ObservationEventSchema.safeParse(draft);
+  if (!checked.success) {
+    throw new CliError(`invalid observation: ${zodIssues(checked.error)}`, EXIT.VALIDATION);
+  }
+  appendEvent(root, checked.data);
+  const state = deriveAndPersist(root, { now: ts });
+  const node = parsed.values.node;
+  const known = node !== undefined && state.plan?.nodes?.some((n) => n.id === node) === true;
+  if (known) {
+    process.stdout.write(`observation on node "${node}": ${state.nodes[node]}\n`);
+  } else {
+    process.stdout.write(`observation collected as off-plan${node !== undefined ? ` (unknown node "${node}")` : ''}\n`);
+  }
+  return EXIT.OK;
+}
+
+// -------------------------------------------------------------- anchor ------
+
+function cmdAnchor(argv) {
+  const parsed = parse(argv, {
+    node: { type: 'string' },
+    commit: { type: 'string' },
+    note: { type: 'string' },
+    actor: { type: 'string' },
+    id: { type: 'string' },
+    now: { type: 'string' },
+  });
+  const { node, commit } = parsed.values;
+  if (!node || !commit) {
+    throw new CliError('usage: goalnav anchor --node <id> --commit <ref> [--note "<text>"]', EXIT.USAGE);
+  }
+  const cwd = process.cwd();
+  const root = resolveRoot(cwd);
+  const goal = readGoal(root);
+  if (!goal) throw new CliError('not initialized: run "goalnav init ..." first', EXIT.USAGE);
+  const full = resolveCommit(commit, cwd);
+  if (!full) throw new CliError(`unknown git commit "${commit}"`, EXIT.VALIDATION);
+  const ts = parsed.values.now ?? new Date().toISOString();
+  const draft = {
+    type: 'anchor',
+    ts,
+    node,
+    commit: full,
+    ...(parsed.values.note !== undefined ? { note: parsed.values.note } : {}),
+    actor: parsed.values.actor ?? 'agent',
+    ...(parsed.values.id !== undefined ? { id: parsed.values.id } : {}),
+  };
+  const checked = AnchorEventSchema.safeParse(draft);
+  if (!checked.success) {
+    throw new CliError(`invalid anchor: ${zodIssues(checked.error)}`, EXIT.VALIDATION);
+  }
+  appendEvent(root, checked.data);
+  const state = deriveAndPersist(root, { now: ts });
+  const known = state.plan?.nodes?.some((n) => n.id === node) === true;
+  if (known) {
+    process.stdout.write(`anchor on node "${node}" @ ${full.slice(0, 12)}: ${state.nodes[node]}\n`);
+  } else {
+    process.stdout.write(`anchor collected as off-plan (unknown node "${node}") @ ${full.slice(0, 12)}\n`);
+  }
+  return EXIT.OK;
+}
+
+// ------------------------------------------------------------- approve ------
+
+function cmdApprove(argv) {
+  const parsed = parse(argv, {
+    version: { type: 'string' },
+    id: { type: 'string' },
+    now: { type: 'string' },
+  });
+  const cwd = process.cwd();
+  const root = resolveRoot(cwd);
+  const goal = readGoal(root);
+  if (!goal) throw new CliError('not initialized: run "goalnav init ..." first', EXIT.USAGE);
+  let plan;
+  if (parsed.values.version !== undefined) {
+    const version = Number(parsed.values.version);
+    if (!Number.isInteger(version) || version < 1) {
+      throw new CliError('--version must be a positive integer', EXIT.USAGE);
+    }
+    plan = readPlanVersion(root, version);
+    if (!plan) throw new CliError(`plan v${version} not found`, EXIT.VALIDATION);
+  } else {
+    plan = readLatestPlan(root);
+    if (!plan) throw new CliError('no plan imported: run "goalnav plan import <plan.json>" first', EXIT.USAGE);
+  }
+  const file = path.join(root, `plan.v${plan.version}.json`);
+  const sha256 = sha256Text(readFileSync(file, 'utf8'));
+  const existing = readEvents(root).find(
+    (ev) => ev && ev.type === 'plan.approve' && ev.version === plan.version && ev.sha256 === sha256,
+  );
+  if (existing) {
+    process.stdout.write(`plan v${plan.version} already approved${existing.ts ? ` at ${existing.ts}` : ''}\n`);
+    return EXIT.OK;
+  }
+  const ts = parsed.values.now ?? new Date().toISOString();
+  const draft = {
+    type: 'plan.approve',
+    ts,
+    version: plan.version,
+    sha256,
+    actor: 'human',
+    ...(parsed.values.id !== undefined ? { id: parsed.values.id } : {}),
+  };
+  const checked = PlanApproveEventSchema.safeParse(draft);
+  if (!checked.success) {
+    throw new CliError(`invalid approval: ${zodIssues(checked.error)}`, EXIT.VALIDATION);
+  }
+  appendEvent(root, checked.data);
+  deriveAndPersist(root, { now: ts });
+  process.stdout.write(`approved plan v${plan.version} (sha256 ${sha256.slice(0, 12)}…)\n`);
+  return EXIT.OK;
+}
+
+// -------------------------------------------------------------- replay ------
+
+function cmdReplay(argv) {
+  const parsed = parse(argv, {
+    at: { type: 'string' },
+    json: { type: 'boolean' },
+    now: { type: 'string' },
+  });
+  if (parsed.values.at === undefined) {
+    throw new CliError('usage: goalnav replay --at <eventIndex> [--json] [--now <iso>]', EXIT.USAGE);
+  }
+  const at = Number(parsed.values.at);
+  const cwd = process.cwd();
+  const root = resolveRoot(cwd);
+  let state;
+  try {
+    state = replayState({ root, cwd, at, now: parsed.values.now });
+  } catch (err) {
+    if (err instanceof RangeError) throw new CliError(err.message, EXIT.USAGE);
+    if (err instanceof Error && err.message.startsWith('not initialized')) {
+      throw new CliError(err.message, EXIT.USAGE);
+    }
+    throw err;
+  }
+  if (parsed.values.json) {
+    process.stdout.write(`${JSON.stringify(state, null, 2)}\n`);
+  } else {
+    process.stdout.write(formatStatusText(state));
+  }
+  return EXIT.OK;
+}
+
+// --------------------------------------------------------------- serve ------
+
+async function cmdServe(argv) {
+  const parsed = parse(argv, {
+    port: { type: 'string' },
+    host: { type: 'string' },
+    now: { type: 'string' },
+  });
+  const cwd = process.cwd();
+  const root = resolveRoot(cwd);
+  const goal = readGoal(root);
+  if (!goal) throw new CliError('not initialized: run "goalnav init ..." first', EXIT.USAGE);
+  const host = parsed.values.host ?? '127.0.0.1';
+  const port = parsed.values.port === undefined ? 3199 : Number(parsed.values.port);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    throw new CliError('--port must be an integer between 0 and 65535', EXIT.USAGE);
+  }
+  let server;
+  try {
+    server = await startGoalnavServer({ cwd, root, host, port, now: parsed.values.now });
+  } catch (err) {
+    throw new CliError(`cannot listen on ${host}:${port}: ${err.message}`, EXIT.STORE);
+  }
+  const addr = server.address();
+  const actualPort = addr && typeof addr === 'object' ? addr.port : port;
+  const displayHost = host === '0.0.0.0' ? '127.0.0.1' : host;
+  process.stdout.write(`serving http://${displayHost}:${actualPort}/ (read-only, Ctrl+C to stop)\n`);
+  return EXIT.OK;
+}
+
 const COMMANDS = {
   init: cmdInit,
   plan: cmdPlan,
   claim: cmdClaim,
+  observe: cmdObserve,
+  anchor: cmdAnchor,
+  approve: cmdApprove,
   verify: cmdVerify,
   status: cmdStatus,
   open: cmdOpen,
+  replay: cmdReplay,
+  serve: cmdServe,
 };
 
-export function main(argv) {
+export async function main(argv) {
   if (argv.length === 0 || argv[0] === '-h' || argv[0] === '--help') {
     process.stdout.write(HELP);
     return EXIT.OK;
@@ -499,7 +798,7 @@ export function main(argv) {
     return EXIT.USAGE;
   }
   try {
-    return COMMANDS[command](rest);
+    return await COMMANDS[command](rest);
   } catch (err) {
     if (err instanceof CliError) {
       process.stderr.write(`error: ${err.message}\n`);
@@ -516,4 +815,12 @@ export function main(argv) {
   }
 }
 
-process.exitCode = main(process.argv.slice(2));
+main(process.argv.slice(2)).then(
+  (code) => {
+    process.exitCode = code;
+  },
+  (err) => {
+    process.stderr.write(`error: ${err?.stack ?? err}\n`);
+    process.exitCode = EXIT.STORE;
+  },
+);

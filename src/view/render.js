@@ -160,11 +160,21 @@ const CLIENT_JS = `
         '</span> ' + esc(c.id) + (c.ts ? ' · ' + esc(c.ts.slice(0, 19).replace('T', ' ')) : '') + '</div><p>' +
         esc(c.text) + '</p><ul>' + ev + '</ul></div>';
     }).join('');
+    var obs = (node.observations || []).map(function (o) {
+      return '<li><code>' + esc(o.kind) + '</code> ' + esc(o.summary) +
+        (o.ts ? ' <span class="muted">· ' + esc(o.ts.slice(0, 19).replace('T', ' ')) + '</span>' : '') + '</li>';
+    }).join('');
+    var anchors = (node.anchors || []).map(function (a) {
+      return '<li><code>' + esc(a.commit.slice(0, 12)) + '</code>' +
+        (a.note ? ' ' + esc(a.note) : '') + '</li>';
+    }).join('');
     panel.innerHTML = '<h2>' + esc(node.title) + '</h2><p class="muted">节点 ' + esc(node.id) + ' · 类型 ' + esc(node.kind) + '</p>' +
       '<p class="state st-' + esc(node.status) + '">' + st[0] + ' ' + st[1] + '</p>' +
       (crit ? '<h3>成功标准</h3><ul>' + crit + '</ul>' : '') +
       '<h3>声明与证据（' + node.claims.length + '）</h3>' +
-      (claims || '<p class="muted">还没有声明（claim）。</p>');
+      (claims || '<p class="muted">还没有声明（claim）。</p>') +
+      (obs ? '<h3>观察（' + node.observations.length + '）</h3><ul>' + obs + '</ul>' : '') +
+      (anchors ? '<h3>锚定（' + node.anchors.length + '）</h3><ul>' + anchors + '</ul>' : '');
     panel.scrollTop = 0;
   }
   if (graph) {
@@ -185,14 +195,39 @@ const CLIENT_JS = `
 })();
 `;
 
+// Live reload helper (served mode only): poll /version and reload on change.
+const LIVE_JS = `
+(function () {
+  var last = null;
+  function tick() {
+    var xhr = new XMLHttpRequest();
+    xhr.open('GET', '/version', true);
+    xhr.onreadystatechange = function () {
+      if (xhr.readyState !== 4 || xhr.status !== 200) return;
+      if (last !== null && xhr.responseText !== last) {
+        location.reload();
+        return;
+      }
+      last = xhr.responseText;
+    };
+    xhr.send();
+  }
+  tick();
+  setInterval(function () {
+    if (!document.hidden) tick();
+  }, 2000);
+})();
+`;
+
 /**
  * Render the offline single-file view for a derived state.
  * No CDN, no external fonts/scripts: CSS, SVG and the data payload are inline.
  *
  * @param {object} state  derived state (see core/state.js computeState)
+ * @param {{live?: boolean}} [options]  live=true embeds the /version poller (served mode)
  * @returns {string} complete HTML document
  */
-export function renderHtml(state) {
+export function renderHtml(state, options = {}) {
   const nodes = state.plan?.nodes ?? [];
   const required = Object.values(state.goal.criteria).filter((c) => c.required);
   const covered = required.filter((c) => c.covered).length;
@@ -200,10 +235,15 @@ export function renderHtml(state) {
   const total = state.counts.total;
   const offplan = state.offplan ?? [];
   const warnings = state.warnings ?? [];
+  const observations = state.observations ?? [];
+  const anchors = state.anchors ?? [];
+  const approved = state.plan_approved !== null && state.plan_approved !== undefined
+    && state.plan_approved.version === state.plan_version;
 
   const payload = {
     goal: { id: state.goal.id, statement: state.goal.statement, criteria: state.goal.criteria },
     plan_version: state.plan_version,
+    plan_approved: approved ? state.plan_approved : null,
     generated_at: state.generated_at,
     counts: state.counts,
     criteria: { covered, required: required.length },
@@ -214,8 +254,11 @@ export function renderHtml(state) {
       status: state.nodes[n.id] ?? 'pending',
       criteria: n.criteria ?? [],
       claims: state.claims.filter((c) => c.node === n.id),
+      observations: observations.filter((o) => o.node === n.id),
+      anchors: anchors.filter((a) => a.node === n.id),
     })),
     offplan,
+    offplan_counts: state.offplan_counts ?? null,
     warnings,
   };
   const json = JSON.stringify(payload).replace(/</g, '\\u003c');
@@ -224,9 +267,16 @@ export function renderHtml(state) {
     .map((m) => `<span class="lg"><i style="background:${m.fill};border-color:${m.color}"></i>${m.symbol} ${esc(m.label)}</span>`)
     .join('\n  ');
 
+  const offplanTarget = (o) => {
+    if (o.type === 'anchor') {
+      return `${esc(o.type)} → ${esc(o.node ?? '（无节点）')}${o.note ? `：${esc(o.note)}` : ''} <code>${esc(o.commit ?? '')}</code>`;
+    }
+    const text = o.text ?? o.summary ?? '';
+    return `${esc(o.type)} → ${esc(o.node ?? '（无节点）')}${text ? `：${esc(text)}` : ''}`;
+  };
   const offplanHtml = offplan.length === 0
     ? ''
-    : `<h3>计划外（off-plan）</h3><ul>${offplan.map((o) => `<li>${esc(o.type)} → ${esc(o.node)}${o.text ? `：${esc(o.text)}` : ''}</li>`).join('')}</ul>`;
+    : `<h3>计划外（off-plan）${state.offplan_counts ? `：${esc(state.offplan_counts.total)}` : ''}</h3><ul>${offplan.map((o) => `<li>${offplanTarget(o)}</li>`).join('')}</ul>`;
   const warningsHtml = warnings.length === 0
     ? ''
     : `<h3>告警</h3><ul>${warnings.map((w) => `<li>${esc(w.code)}: ${esc(w.message ?? '')}</li>`).join('')}</ul>`;
@@ -249,6 +299,7 @@ export function renderHtml(state) {
   <div class="summary">
     <span class="pill">进度 ${done}/${total}</span>
     <span class="pill">标准 ${covered}/${required.length}</span>
+    ${approved ? '<span class="pill">已批准</span>' : ''}
     ${offplan.length > 0 ? `<span class="pill warn">计划外 ${offplan.length}</span>` : ''}
   </div>
 </header>
@@ -271,6 +322,7 @@ ${renderSvg(state)}
 </footer>
 <script id="data" type="application/json">${json}</script>
 <script>${CLIENT_JS}</script>
+${options.live ? `<script>${LIVE_JS}</script>` : ''}
 </body>
 </html>
 `;

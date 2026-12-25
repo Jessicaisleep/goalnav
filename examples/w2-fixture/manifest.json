@@ -1,0 +1,6 @@
+{
+  "at": 5,
+  "now": "2026-12-25T12:00:00.000Z",
+  "snapshot": "expected-state.json",
+  "description": "state right after 4th claim (node n4)"
+}

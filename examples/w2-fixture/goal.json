@@ -1,0 +1,22 @@
+{
+  "id": "g-w2-fixture",
+  "statement": "8 节点计划执行到第 4 个节点时可确定性重放",
+  "success_criteria": [
+    {
+      "id": "sc1",
+      "text": "前四步产物落地",
+      "required": true
+    },
+    {
+      "id": "sc2",
+      "text": "第五步也已开始",
+      "required": true
+    }
+  ],
+  "constraints": [
+    {
+      "id": "c1",
+      "text": "不修改历史事件"
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+集成验证：serve 与 observe 命令。
