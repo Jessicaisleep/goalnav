@@ -138,3 +138,41 @@
 - 可复用的点：所有派生判定都基于 `stateAt(index)` 前缀重放，同一输入重复调用字节一致；规则 id 与 evidence refs 进 verdict 便于评测核对。
 - 遗留风险：10 题 43 点是同轮自标注、非独立标注，小样本结果不能外推；B1 基线很弱（字面相似度），不能当强 baseline；规则仍为启发式。
 - W4 第一件事：MCP stdio server（init/submit_plan/claim/observe/status/next）+ DSH 薄壳 + Claude Code 模板，找一个真实任务由 agent 经 MCP 跑通并生成 view/report，再发 v0.1.0。
+
+## 2026-12-25 · W4 D1 共享操作层 + MCP stdio server
+
+- 做了什么：`src/core/session.js`（init/submitPlan/appendClaim/appendObservation/buildSummary；goal 归一化、plan 自动补 version=1、证据 sha256 快照、claim 幂等、observation off-plan、computeNext）；`src/adapters/mcp/server.js`（`McpServer`+`StdioServerTransport`，6 个工具，zod inputSchema，错误转 isError）；`package.json` v0.1.0 + bin `goalnav-mcp` + `@modelcontextprotocol/sdk@1.32.3`；`tests/session.test.js`（10）+ `tests/mcp.test.js`（真实 stdio 2）。
+- 怎么验证：`node --test tests/session.test.js tests/mcp.test.js` → 12 pass / 0 fail。
+- 阻塞：无。
+
+## 2026-12-25 · W4 D2 CLI 扩展 + Claude Code 适配模板
+
+- 做了什么：`src/cli.js` 加 `mcp`（--root）与 `hook context [--root]`（未初始化静默 0）；`src/adapters/claude-code/{.mcp.json,hooks.json,README.md}`；`docs/AGENTS.snippet.md` 重写（CLI/MCP 接法、证据要求）。
+- 怎么验证：临时项目 init --goal → hook context 打印目标/进度/无计划提示/uncertain；未初始化目录 hook 静默退出 0。注意 CLI init 只接受 `--goal <statement>`，plan 需 `plan import` 且文件要带 version。
+- 阻塞：无。
+
+## 2026-12-25 · W4 D3 DSH 薄壳 dsh-goalnav
+
+- 做了什么：`src/adapters/dsh/`：package.json（`dsh.bundle.patch`/`dsh.client`/exports/files/engines.dsh）、cordis.patch.yml、index.js（tools 6 定义 + `/goalnav/summary` 同源 GET 路由 + lossless JSON 清洗）、client.js（ModuleLoader + settings.section 面板，5s 轮询，localStorage root）、icon.svg、locale/en|zh.json、docs/DETAIL.md、README.md；`tests/dsh.test.js` 3 用例。修两处：证据字段 `kind` 非 `type`；sameOrigin 测试 host/origin 构造。
+- 怎么验证：`node --test tests/dsh.test.js` → 3 pass；全量 114 pass；smoke 11/11；eval gate PASS。
+- 阻塞：无。安装需用户侧 Plugins → Add plugin（本会话无 plugin_manager 工具）。
+
+## 2026-12-25 · W4 D4 Dogfood ×5 + 对比文档
+
+- 做了什么：`scripts/dogfood-w4.mjs`（真实 MCP stdio 客户端 5 任务）；`docs/dogfood.md` + `docs/dogfood-results.json`；`docs/comparison-overture.md`；`docs/view-w4.html`。任务 1 本项目（verify --strict 退出 0，open --out 退出 0）；2/3/4 真实项目任务；5 受控偏航 detour→advance。修脚本问题：spawn shell 拆分带空格 node 路径（去掉 shell），off-plan claim 被 appendClaim 拒绝（改用 observe）。
+- 怎么验证：5 任务全 ok（advance×4，任务 5 mid detour/end advance）；任务 5 verify --strict 退出 4（drift 保留）。
+- 阻塞：无。
+
+## 2026-12-25 · W4 D5 文档与发布
+
+- 做了什么：README（v0.1.0、接入说明、命令表、114 测试、dogfood 脚本）；第四周任务.md；本日志；周计划 W4 行；commit + tag v0.1.0 + npm publish + 干净目录安装验证。
+- 怎么验证：全量 `node --test` 114 pass；smoke 11/11；eval --check PASS；临时目录 `npm i goalnav@0.1.0` 后 `goalnav --help` 与 `init` 成功。
+- 阻塞：无。
+
+## W4 复盘（5 行）
+
+- 砍了什么：DSH 面板只读（无写操作/无拖拽UI）；Claude Code adapter 只给模板与说明，未自动写用户配置；CLI 未统一 `--root`。
+- 意外发现：`goalnav_claim` 拒绝未知节点，off-plan 轨迹只能靠 observe 或 replan 后遗留；DSH 工具输出必须清洗为 lossless JSON；evidence 字段是 `kind`。
+- 可复用的点：session.js 统一操作层让 CLI / MCP / DSH 三处零重复；dogfood 脚本可重复跑（任务 1 force init）；test 证据带 exit 即被记录，`verify --rerun` 才重跑。
+- 遗留风险：DSH 插件未在真实 DSH 界面安装验证（仅单测驱动假 ctx）；npm 包名 goalnav 首次发布；DSH 面板 5s 轮询在无数据时仍请求。
+- W5 第一件事：按周计划做多路线与分支后果（route 生成、分支卡片、选路、git 分支、切换保留工作）。

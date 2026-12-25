@@ -1,0 +1,440 @@
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { GoalSchema } from '../schema/goal.js';
+import { ClaimEventSchema, EvidenceSchema, ObservationEventSchema } from '../schema/event.js';
+import { validatePlan } from './validate-plan.js';
+import {
+  appendEvent,
+  goalPath,
+  readEvents,
+  readGoal,
+  readLatestPlan,
+  resetProject,
+  resolveRoot,
+  writeGoal,
+  writeJsonAtomic,
+  writePlanVersion,
+} from './store.js';
+import { sha256File, sha256Text } from './hash.js';
+import { resolveCommit } from './evidence.js';
+import { computeState, computeDrift } from './state.js';
+import { adjudicate } from './direction.js';
+
+/**
+ * Shared operation layer for the CLI, MCP server, Claude Code hooks and the
+ * DSH plugin. Every mutation goes through the same store primitives, so the
+ * audit log and derived state stay identical no matter which adapter is used.
+ */
+export class SessionError extends Error {
+  constructor(message, code = 'ERROR', details = undefined) {
+    super(message);
+    this.name = 'SessionError';
+    this.code = code;
+    this.details = details;
+  }
+}
+
+/** goal id for the quick path: g-<yyyymmdd-hhmmss> (UTC). */
+export function defaultGoalId(now = new Date()) {
+  const iso = new Date(now).toISOString();
+  const [date, time] = iso.split('T');
+  const clock = time.split('.')[0].replaceAll(':', '');
+  return `g-${date.replaceAll('-', '')}-${clock}`;
+}
+
+function validationError(label, error) {
+  const issues = (error.issues ?? []).map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`);
+  return new SessionError(`${label} invalid: ${issues.join('; ')}`, 'VALIDATION', { issues });
+}
+
+/**
+ * Resolve a project directory argument to the `.goalnav` root.
+ * `root` is the *project directory* (absolute, or relative to cwd); passing
+ * `.goalnav` itself is also accepted for convenience.
+ */
+export function projectRoot({ cwd = process.cwd(), root } = {}) {
+  if (root === undefined || root === null || root === '') return resolveRoot(path.resolve(cwd));
+  const dir = path.isAbsolute(root) ? root : path.resolve(cwd, root);
+  const base = path.basename(dir);
+  if (base === '.goalnav') return dir;
+  return resolveRoot(dir);
+}
+
+function requireGoal(root) {
+  let goal;
+  try {
+    goal = readGoal(root);
+  } catch (err) {
+    throw new SessionError(err.message, 'STORE');
+  }
+  if (!goal) throw new SessionError(`not initialized: ${path.join(root, 'goal.json')} not found`, 'NOT_INITIALIZED');
+  return goal;
+}
+
+function normalizeGoalInput(input, nowIso) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw new SessionError('goal must be an object: { statement, success_criteria }', 'VALIDATION');
+  }
+  const goal = { ...input };
+  if (goal.id === undefined || goal.id === '') goal.id = defaultGoalId(new Date(nowIso));
+  if (Array.isArray(goal.success_criteria)) {
+    goal.success_criteria = goal.success_criteria.map((sc, i) =>
+      typeof sc === 'string' ? { id: `sc${i + 1}`, text: sc, required: true } : sc,
+    );
+  }
+  if (Array.isArray(goal.constraints)) {
+    goal.constraints = goal.constraints.map((c, i) =>
+      typeof c === 'string' ? { id: `c${i + 1}`, text: c } : c,
+    );
+  }
+  const parsed = GoalSchema.safeParse(goal);
+  if (!parsed.success) throw validationError('goal', parsed.error);
+  return parsed.data;
+}
+
+function snapshotEvidence(items, workdir) {
+  if (items === undefined || items === null) return [];
+  if (!Array.isArray(items)) throw new SessionError('evidence must be an array', 'VALIDATION');
+  return items.map((item, i) => {
+    const parsed = EvidenceSchema.safeParse(item);
+    if (!parsed.success) throw validationError(`evidence[${i}]`, parsed.error);
+    const ev = { ...parsed.data };
+    if ((ev.kind === 'file' || ev.kind === 'artifact') && ev.sha256 === undefined) {
+      try {
+        ev.sha256 = sha256File(path.resolve(workdir, ev.path));
+      } catch (err) {
+        throw new SessionError(`evidence[${i}]: cannot read ${ev.path}: ${err.message}`, 'VALIDATION');
+      }
+    }
+    if (ev.kind === 'git') {
+      const resolved = resolveCommit(ev.commit, workdir);
+      if (resolved === null) {
+        throw new SessionError(`evidence[${i}]: cannot resolve git commit "${ev.commit}"`, 'VALIDATION');
+      }
+      ev.commit = resolved;
+    }
+    return ev;
+  });
+}
+
+/** Recompute state.json from the log and return the fresh state. */
+export function deriveAndPersist(root, { now = new Date().toISOString(), cwd = path.dirname(root) } = {}) {
+  let goal;
+  let plan;
+  let events;
+  try {
+    goal = readGoal(root);
+    plan = readLatestPlan(root);
+    events = readEvents(root);
+  } catch (err) {
+    throw new SessionError(err.message, 'STORE');
+  }
+  if (!goal) throw new SessionError('not initialized: run init first', 'NOT_INITIALIZED');
+  const state = computeState({ goal, plan, events, cwd, now });
+  writeJsonAtomic(path.join(root, 'state.json'), state);
+  return state;
+}
+
+/** Compact, agent-friendly summary of derived state. */
+export function summarizeState(state) {
+  const criteria = Object.values(state.goal?.criteria ?? {});
+  const required = criteria.filter((c) => c.required);
+  const covered = required.filter((c) => c.covered).length;
+  const nodesById = new Map((state.plan?.nodes ?? []).map((n) => [n.id, n]));
+  const groups = { pending: [], active: [], done: [], stale: [], failed: [] };
+  for (const [id, status] of Object.entries(state.nodes ?? {})) {
+    if (status === 'pending' && id === 'start') continue;
+    const list = groups[status] ?? (groups[status] = []);
+    const n = nodesById.get(id);
+    list.push(n ? { id, title: n.title, kind: n.kind } : { id });
+  }
+  return {
+    goal: state.goal
+      ? { id: state.goal.id, statement: state.goal.statement }
+      : null,
+    plan: state.plan
+      ? {
+          version: state.plan.version,
+          nodes: state.plan.nodes.length,
+          edges: state.plan.edges.length,
+          routes: (state.plan.routes ?? []).map((r) => ({ id: r.id, name: r.name })),
+        }
+      : null,
+    plan_approved: Boolean(state.plan_approved),
+    progress: {
+      required: required.length,
+      covered,
+      percent: required.length === 0 ? 0 : Math.round((covered / required.length) * 100),
+    },
+    criteria: criteria.map((c) => ({
+      id: c.id,
+      text: c.text,
+      required: c.required,
+      covered: Boolean(c.covered),
+      claimed_by: c.claimed_by ?? null,
+      covered_by: c.covered_by ?? null,
+    })),
+    nodes: groups,
+    counts: state.counts,
+    offplan: state.offplan_counts ?? { claim: 0, observation: 0, anchor: 0, total: 0 },
+    drift: computeDrift(state),
+    verdicts: state.verdicts ?? null,
+  };
+}
+
+/**
+ * Candidate next nodes: not done, not failed, all predecessors done.
+ * Active nodes first, then plan order.
+ */
+export function computeNext(state, limit = 3) {
+  const plan = state?.plan;
+  if (!plan) return [];
+  const status = state.nodes ?? {};
+  const preds = new Map(plan.nodes.map((n) => [n.id, []]));
+  for (const edge of plan.edges ?? []) {
+    if (preds.has(edge.to)) preds.get(edge.to).push(edge.from);
+  }
+  const candidates = [];
+  for (const n of plan.nodes) {
+    const st = status[n.id] ?? 'pending';
+    if (n.kind === 'start' || st === 'done' || st === 'failed') continue;
+    const ps = preds.get(n.id) ?? [];
+    if (!ps.every((p) => status[p] === 'done')) continue;
+    candidates.push({ id: n.id, title: n.title, kind: n.kind, status: st, criteria: n.criteria ?? [] });
+  }
+  candidates.sort((a, b) => (a.status === b.status ? 0 : a.status === 'active' ? -1 : b.status === 'active' ? 1 : 0));
+  return candidates.slice(0, limit);
+}
+
+/** Initialize a project: write goal.json + audited goal.update, optionally plan. */
+export function initProject({
+  cwd = process.cwd(),
+  root: rootArg,
+  goal,
+  plan = null,
+  force = false,
+  now = new Date().toISOString(),
+} = {}) {
+  const root = projectRoot({ cwd, root: rootArg });
+  if (!goal || typeof goal !== 'object') {
+    throw new SessionError('goal is required: { statement, success_criteria }', 'USAGE');
+  }
+  if (force) resetProject(root);
+  else if (existsSync(goalPath(root))) {
+    throw new SessionError(`project already initialized: ${root} (use force=true to reset)`, 'USAGE');
+  }
+  const normalized = normalizeGoalInput(goal, now);
+  let stored;
+  try {
+    stored = writeGoal(root, normalized);
+  } catch (err) {
+    throw new SessionError(err.message, 'VALIDATION');
+  }
+  const goalSha = sha256Text(readFileSync(goalPath(root), 'utf8'));
+  appendEvent(root, { type: 'goal.update', ts: now, actor: 'human', sha256: goalSha, note: 'init' });
+  let planResult = null;
+  if (plan !== null && plan !== undefined) {
+    planResult = submitPlan({ root, plan, now });
+  }
+  const state = deriveAndPersist(root, { now });
+  return {
+    root,
+    goal: stored,
+    plan: planResult ? planResult.plan : null,
+    warnings: planResult ? planResult.warnings : [],
+    state: summarizeState(state),
+  };
+}
+
+/** Validate and store a new plan version, appending a plan.import event. */
+export function submitPlan({ cwd = process.cwd(), root: rootArg, plan, now = new Date().toISOString() } = {}) {
+  const root = projectRoot({ cwd, root: rootArg });
+  const goal = requireGoal(root);
+  if (!plan || typeof plan !== 'object' || Array.isArray(plan)) {
+    throw new SessionError('plan is required: { nodes, edges, routes }', 'VALIDATION');
+  }
+  const raw = { ...plan };
+  if (raw.goal_id === undefined) raw.goal_id = goal.id;
+  if (raw.version === undefined) raw.version = 1;
+  const result = validatePlan(raw, goal);
+  const fmtIssue = (issue) =>
+    typeof issue === 'string'
+      ? issue
+      : `${issue.path ? `${issue.path}: ` : ''}${issue.message}${issue.code ? ` [${issue.code}]` : ''}`;
+  if (!result.valid) {
+    throw new SessionError(`plan invalid: ${result.errors.map(fmtIssue).join('; ')}`, 'VALIDATION', {
+      errors: result.errors,
+      warnings: result.warnings,
+    });
+  }
+  let stored;
+  try {
+    stored = writePlanVersion(root, raw);
+  } catch (err) {
+    throw new SessionError(err.message, 'VALIDATION');
+  }
+  const file = path.join(root, `plan.v${stored.version}.json`);
+  const sha256 = sha256Text(readFileSync(file, 'utf8'));
+  appendEvent(root, { type: 'plan.import', ts: now, version: stored.version, sha256 });
+  const state = deriveAndPersist(root, { now });
+  return {
+    plan: {
+      version: stored.version,
+      nodes: stored.nodes.length,
+      edges: stored.edges.length,
+      routes: stored.routes.length,
+      sha256,
+    },
+    warnings: result.warnings,
+    state: summarizeState(state),
+  };
+}
+
+function claimOrdinal(events, index) {
+  let ordinal = -1;
+  for (let i = 0; i <= index && i < events.length; i++) {
+    if (events[i]?.type === 'claim') ordinal += 1;
+  }
+  return ordinal;
+}
+
+/** Append a claim with snapshotted evidence pointers. */
+export function appendClaim({
+  cwd = process.cwd(),
+  root: rootArg,
+  node,
+  text,
+  evidence = [],
+  route,
+  actor = 'agent',
+  id,
+  now = new Date().toISOString(),
+} = {}) {
+  const root = projectRoot({ cwd, root: rootArg });
+  const workdir = path.dirname(root);
+  requireGoal(root);
+  const plan = readLatestPlan(root);
+  if (!plan) throw new SessionError('no plan imported yet: submit a plan first', 'USAGE');
+  const known = plan.nodes.map((n) => n.id);
+  if (typeof node !== 'string' || !known.includes(node)) {
+    throw new SessionError(
+      `unknown node "${String(node)}" in plan v${plan.version} (known: ${known.join(', ')})`,
+      'VALIDATION',
+    );
+  }
+  if (route !== undefined) {
+    const routes = (plan.routes ?? []).map((r) => r.id);
+    if (!routes.includes(route)) {
+      throw new SessionError(
+        `unknown route "${route}" in plan v${plan.version} (known: ${routes.join(', ') || 'none'})`,
+        'VALIDATION',
+      );
+    }
+  }
+  if (typeof text !== 'string' || text.length === 0) {
+    throw new SessionError('claim text is required', 'VALIDATION');
+  }
+  const snapped = snapshotEvidence(evidence, workdir);
+  const draft = { type: 'claim', ts: now, node, text, evidence: snapped, actor };
+  if (route !== undefined) draft.route = route;
+  if (id !== undefined) draft.id = id;
+  const parsed = ClaimEventSchema.safeParse(draft);
+  if (!parsed.success) throw validationError('claim', parsed.error);
+  const event = appendEvent(root, parsed.data);
+  const state = deriveAndPersist(root, { now: event.ts ?? now, cwd: workdir });
+  const events = readEvents(root);
+  let idx = events.length - 1;
+  if (event.id !== undefined) {
+    const found = events.map((e) => e.id).lastIndexOf(event.id);
+    if (found >= 0) idx = found;
+  }
+  const claim = state.claims[claimOrdinal(events, idx)] ?? null;
+  return { claim, nodeStatus: claim ? (state.nodes[claim.node] ?? 'unknown') : null, state: summarizeState(state) };
+}
+
+/** Append an observation event (optionally tied to a node). */
+export function appendObservation({
+  cwd = process.cwd(),
+  root: rootArg,
+  node,
+  kind = 'note',
+  summary,
+  data,
+  actor = 'agent',
+  id,
+  now = new Date().toISOString(),
+} = {}) {
+  const root = projectRoot({ cwd, root: rootArg });
+  const workdir = path.dirname(root);
+  requireGoal(root);
+  if (typeof summary !== 'string' || summary.length === 0) {
+    throw new SessionError('observation summary is required', 'VALIDATION');
+  }
+  const plan = readLatestPlan(root);
+  const known = Boolean(plan && node !== undefined && plan.nodes.some((n) => n.id === node));
+  const draft = { type: 'observation', ts: now, kind, summary, actor };
+  if (node !== undefined) draft.node = node;
+  if (data !== undefined) draft.data = data;
+  if (id !== undefined) draft.id = id;
+  const parsed = ObservationEventSchema.safeParse(draft);
+  if (!parsed.success) throw validationError('observation', parsed.error);
+  appendEvent(root, parsed.data);
+  const state = deriveAndPersist(root, { now, cwd: workdir });
+  return {
+    observation: { node: node ?? null, known, kind: parsed.data.kind, summary, ts: now },
+    state: summarizeState(state),
+  };
+}
+
+/**
+ * Build the full agent-facing summary used by goalnav_status / goalnav_next
+ * and the DSH settings panel. Read-only: writes nothing except derived state
+ * via computeState (state.json not touched here).
+ */
+export function buildSummary({ cwd = process.cwd(), root: rootArg, now = new Date().toISOString(), window } = {}) {
+  const root = projectRoot({ cwd, root: rootArg });
+  const workdir = path.dirname(root);
+  const goal = requireGoal(root);
+  const plan = readLatestPlan(root);
+  const events = readEvents(root);
+  const state = computeState({ goal, plan, events, cwd: workdir, now });
+  const summary = summarizeState(state);
+  let direction = null;
+  if (events.length > 0) {
+    try {
+      const result = adjudicate({ root, cwd: workdir, now, window });
+      const v = result.verdicts?.at(-1) ?? null;
+      direction = v
+        ? {
+            engine: result.engine,
+            at: result.at,
+            window: result.window,
+            verdict: v.verdict,
+            subtype: v.subtype,
+            confidence: v.confidence,
+            rule_ids: v.rule_ids,
+            reasons: v.reasons,
+            suggestion: v.suggestion,
+          }
+        : null;
+    } catch (err) {
+      direction = { error: err.message };
+    }
+  }
+  return {
+    root,
+    goal: summary.goal,
+    plan: summary.plan,
+    plan_approved: summary.plan_approved,
+    progress: summary.progress,
+    criteria: summary.criteria,
+    nodes: summary.nodes,
+    counts: summary.counts,
+    offplan: summary.offplan,
+    drift: summary.drift,
+    direction,
+    next: computeNext(state),
+    event_count: events.length,
+    generated_at: now,
+  };
+}

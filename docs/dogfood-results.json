@@ -1,0 +1,205 @@
+{
+  "generated_at": "2026-12-25T05:35:04.724Z",
+  "tasks": [
+    {
+      "task": "dogfood-1 本项目真实任务：comparison-overture.md",
+      "real": true,
+      "root": "E:\\DSHWORK\\Agent导航仪\\goalnav",
+      "tool_calls": [
+        "goalnav_init",
+        "goalnav_next",
+        "goalnav_claim",
+        "goalnav_claim",
+        "goalnav_status"
+      ],
+      "claims": [
+        "done",
+        "done"
+      ],
+      "verify_exit": 0,
+      "view_exit": 0,
+      "view_exists": true,
+      "summary": {
+        "progress": {
+          "required": 1,
+          "covered": 1,
+          "percent": 100
+        },
+        "nodes": {
+          "pending": 0,
+          "active": 0,
+          "done": 4,
+          "stale": 0,
+          "failed": 0
+        },
+        "drift": [],
+        "direction": {
+          "verdict": "advance",
+          "subtype": "coverage",
+          "confidence": 0.74,
+          "rule_ids": [
+            "R4"
+          ]
+        },
+        "event_count": 4
+      },
+      "verdict_ok": true
+    },
+    {
+      "task": "dogfood-2 其他项目真实任务：wc-cli",
+      "real": true,
+      "root": "C:\\Users\\26035\\AppData\\Local\\Temp\\goalnav-dogfood-wc-Hks5IE",
+      "tool_calls": [
+        "goalnav_init",
+        "goalnav_claim",
+        "goalnav_claim",
+        "goalnav_status"
+      ],
+      "test_exit": 0,
+      "claim_status": "done",
+      "summary": {
+        "progress": {
+          "required": 2,
+          "covered": 2,
+          "percent": 100
+        },
+        "nodes": {
+          "pending": 0,
+          "active": 0,
+          "done": 4,
+          "stale": 0,
+          "failed": 0
+        },
+        "drift": [],
+        "direction": {
+          "verdict": "advance",
+          "subtype": "coverage",
+          "confidence": 0.74,
+          "rule_ids": [
+            "R4"
+          ]
+        },
+        "event_count": 4
+      },
+      "verdict_ok": true
+    },
+    {
+      "task": "dogfood-3 其他项目真实任务：修复 parseDuration bug",
+      "real": true,
+      "root": "C:\\Users\\26035\\AppData\\Local\\Temp\\goalnav-dogfood-bugfix-otfb9b",
+      "tool_calls": [
+        "goalnav_init",
+        "goalnav_observe",
+        "goalnav_claim",
+        "goalnav_status"
+      ],
+      "test_before": 1,
+      "test_after": 0,
+      "claim_status": "done",
+      "summary": {
+        "progress": {
+          "required": 1,
+          "covered": 1,
+          "percent": 100
+        },
+        "nodes": {
+          "pending": 0,
+          "active": 0,
+          "done": 3,
+          "stale": 0,
+          "failed": 0
+        },
+        "drift": [],
+        "direction": {
+          "verdict": "advance",
+          "subtype": "coverage",
+          "confidence": 0.72,
+          "rule_ids": [
+            "R4"
+          ]
+        },
+        "event_count": 4
+      },
+      "verdict_ok": true
+    },
+    {
+      "task": "dogfood-4 文档/研究任务：Node 测试运行器 README",
+      "real": true,
+      "root": "C:\\Users\\26035\\AppData\\Local\\Temp\\goalnav-dogfood-docs-QXNZln",
+      "tool_calls": [
+        "goalnav_init",
+        "goalnav_claim",
+        "goalnav_status"
+      ],
+      "claim_status": "done",
+      "summary": {
+        "progress": {
+          "required": 1,
+          "covered": 1,
+          "percent": 100
+        },
+        "nodes": {
+          "pending": 0,
+          "active": 0,
+          "done": 3,
+          "stale": 0,
+          "failed": 0
+        },
+        "drift": [],
+        "direction": {
+          "verdict": "advance",
+          "subtype": "coverage",
+          "confidence": 0.72,
+          "rule_ids": [
+            "R4"
+          ]
+        },
+        "event_count": 3
+      },
+      "verdict_ok": true
+    },
+    {
+      "task": "dogfood-5 受控偏航场景：off-plan → 回到计划内",
+      "real": false,
+      "root": "C:\\Users\\26035\\AppData\\Local\\Temp\\goalnav-dogfood-detour-P3qCwf",
+      "tool_calls": [
+        "goalnav_init",
+        "goalnav_observe",
+        "goalnav_status",
+        "goalnav_claim",
+        "goalnav_status"
+      ],
+      "offplan_detected": true,
+      "mid_verdict": "detour",
+      "end_verdict": "advance",
+      "end_summary": {
+        "progress": {
+          "required": 1,
+          "covered": 1,
+          "percent": 100
+        },
+        "nodes": {
+          "pending": 0,
+          "active": 0,
+          "done": 3,
+          "stale": 0,
+          "failed": 0
+        },
+        "drift": [
+          "off-plan observation targets unknown node \"side-quest\""
+        ],
+        "direction": {
+          "verdict": "advance",
+          "subtype": "coverage",
+          "confidence": 0.72,
+          "rule_ids": [
+            "R4"
+          ]
+        },
+        "event_count": 4
+      },
+      "verdict_ok": true,
+      "offplan_claim_message": "side-quest"
+    }
+  ]
+}

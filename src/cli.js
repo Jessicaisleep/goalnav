@@ -32,6 +32,7 @@ import { adjudicate, isDrift } from './core/direction.js';
 import { startGoalnavServer } from './core/serve.js';
 import { sha256File, sha256Text } from './core/hash.js';
 import { renderHtml } from './view/render.js';
+import { buildSummary, projectRoot } from './core/session.js';
 
 const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
@@ -56,6 +57,8 @@ Commands:
   replay    Rebuild state as of an event index (--at <eventIndex>)
   serve     Read-only local UI with live reload (127.0.0.1:3199)
   check     Adjudicate direction: advance | detour | drift | uncertain
+  mcp       Start the stdio MCP server (for Claude Code / other MCP clients)
+  hook      Print agent context for hooks (hook context [--root <dir>])
 
 Options:
   -h, --help       Show this help
@@ -816,6 +819,63 @@ function cmdCheck(argv) {
   return EXIT.OK;
 }
 
+async function cmdMcp(argv) {
+  const parsed = parse(argv, {
+    root: { type: 'string' },
+  });
+  const root = parsed.values.root === undefined ? undefined : path.resolve(process.cwd(), parsed.values.root);
+  const { startMcpServer } = await import('./adapters/mcp/server.js');
+  await startMcpServer(root === undefined ? {} : { defaultRoot: root });
+  return EXIT.OK;
+}
+
+function cmdHook(argv) {
+  const [subcommand, ...rest] = argv;
+  if (subcommand !== 'context') {
+    throw new CliError('usage: goalnav hook context [--root <dir>]', EXIT.USAGE);
+  }
+  const parsed = parse(rest, { root: { type: 'string' } });
+  const cwd = process.cwd();
+  let summary;
+  try {
+    summary = buildSummary({ cwd, root: projectRoot({ cwd, root: parsed.values.root }) });
+  } catch (err) {
+    if (err?.code === 'NOT_INITIALIZED') return EXIT.OK;
+    throw new CliError(err.message, EXIT.USAGE);
+  }
+  const lines = [];
+  lines.push(`GoalNav is active for this project (root: ${summary.root}).`);
+  lines.push(
+    `Goal: "${summary.goal.statement}" — ${summary.progress.covered}/${summary.progress.required} required criteria covered (${summary.progress.percent}%).`,
+  );
+  const fmtNodes = (arr) =>
+    arr.length ? arr.map((n) => `${n.id}${n.title ? ` (${n.title})` : ''}`).join(', ') : 'none';
+  if (summary.plan) {
+    lines.push(
+      `Nodes — done: ${fmtNodes(summary.nodes.done)}; active: ${fmtNodes(summary.nodes.active)}; pending: ${fmtNodes(summary.nodes.pending)}; failed: ${fmtNodes(summary.nodes.failed)}; stale: ${fmtNodes(summary.nodes.stale)}.`,
+    );
+    lines.push(
+      summary.next.length
+        ? `Next actionable: ${fmtNodes(summary.next)}.`
+        : 'No actionable node right now; check goalnav_status.',
+    );
+  } else {
+    lines.push('No plan yet: call goalnav_submit_plan.');
+  }
+  const d = summary.direction;
+  if (d && d.verdict) {
+    lines.push(
+      `Direction (${d.engine}): ${d.verdict} (${d.subtype}) — ${d.reasons?.[0] ?? ''}; suggestion: ${d.suggestion}.`,
+    );
+  }
+  if (summary.drift.length > 0) lines.push(`Drift warnings: ${summary.drift.join(' | ')}`);
+  lines.push(
+    'Use GoalNav tools (goalnav_status, goalnav_next, goalnav_claim, goalnav_observe, goalnav_submit_plan) to record verified progress. Claims need evidence pointers (file path or git commit).',
+  );
+  process.stdout.write(`${lines.join('\n')}\n`);
+  return EXIT.OK;
+}
+
 const COMMANDS = {
   init: cmdInit,
   plan: cmdPlan,
@@ -829,6 +889,8 @@ const COMMANDS = {
   replay: cmdReplay,
   serve: cmdServe,
   check: cmdCheck,
+  mcp: cmdMcp,
+  hook: cmdHook,
 };
 
 export async function main(argv) {

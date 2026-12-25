@@ -3,12 +3,12 @@
 给长时程 AI agent 的 **GPS 导航仪**：锚定目标的 DAG 计划 + 绑定可校验证据的进度 + 离线单文件 HTML 视图。  
 （Goal-anchored DAG · evidence-bound progress · offline HTML view）
 
-> 当前状态：**v0.0.3，未发布 npm**（W4 再发）。W3 加了方向判定：`check` 用 rules-v0 给出
-> advance / detour / drift / uncertain 四态，并附 10 题种子集评测与 B1 基线。
+> 当前状态：**v0.1.0**（W4：MCP server + DSH 薄壳 + Claude Code 模板 + 5 次 dogfood + npm 发布）。
+> W3 加了方向判定：`check` 用 rules-v0 给出 advance / detour / drift / uncertain 四态，并附 10 题种子集评测与 B1 基线。
 
 ## 安装
 
-需要 Node.js ≥ 24 与 pnpm。
+需要 Node.js ≥ 24 与 pnpm。发布后可直接 `npx -y goalnav ...` 或 `npm i -g goalnav`。
 
 ```bash
 pnpm install
@@ -47,6 +47,26 @@ node src/cli.js check --strict              # 判 drift 时退出码 4
 pnpm run eval                               # 重建后的种子集评测，过不了硬门禁就退出 1
 ```
 
+## 接入真实 coding agent（MCP / DSH / Claude Code）
+
+**MCP server（stdio）**：`goalnav mcp`（或 `npx -y goalnav mcp`）暴露 6 个工具：
+`goalnav_init` / `goalnav_submit_plan` / `goalnav_claim` / `goalnav_observe` / `goalnav_status` / `goalnav_next`。
+每个工具都接受可选 `root`（缺省为 server cwd 或 `GOALNAV_ROOT`）。
+
+```json
+{
+  "mcpServers": {
+    "goalnav": { "command": "npx", "args": ["-y", "goalnav", "mcp"] }
+  }
+}
+```
+
+- **Claude Code**：模板见 [src/adapters/claude-code/README.md](src/adapters/claude-code/README.md)（`.mcp.json` + `hooks.json` 的 SessionStart 注入 `goalnav hook context`）+ [docs/AGENTS.snippet.md](docs/AGENTS.snippet.md)。
+- **DeepSeek Harness**：本地插件薄壳 [src/adapters/dsh](src/adapters/dsh/)（`dsh-goalnav`）：6 个 Agent 工具 + 设置页只读面板（`settings.section`，5s 轮询 `/goalnav/summary`）。以本地目录方式安装（Plugins → Add plugin 选 `src/adapters/dsh`）。
+- **触发式上下文**：`goalnav hook context [--root <dir>]` 打印当前目标/进度/下一步/方向判定，供 SessionStart hook 注入；未初始化时静默退出 0。
+
+**Dogfood**：5 次真实 MCP 运行记录见 [docs/dogfood.md](docs/dogfood.md)（4 真实任务 + 1 受控偏航，advance ×4 + detour→advance ×1）；与 Overture 的同任务对照见 [docs/comparison-overture.md](docs/comparison-overture.md)。
+
 ## 命令
 
 | 命令 | 作用 |
@@ -62,6 +82,8 @@ pnpm run eval                               # 重建后的种子集评测，过�
 | `serve [--port <n>] [--host <h>] [--now <iso>]` | 本地只读 HTTP 视图（默认 `127.0.0.1:3199`）；`GET /` 现场派生 HTML，`GET /version` 指纹；页面每 2s 轮询自动刷新 |
 | `check [--json] [--strict] [--at <n>] [--window <n>] [--now <iso>]` | 方向判定（rules-v0）：`advance` / `detour` / `drift` / `uncertain`；只读，不改事件流；`--strict` 判 drift 时退出码 4 |
 | `open [--out <path>] [--no-open] [--now <iso>]` | 生成并打开离线 HTML 视图（默认 `.goalnav/view.html`） |
+| `mcp` | 启动 stdio MCP server（`goalnav_init` / `goalnav_submit_plan` / `goalnav_claim` / `goalnav_observe` / `goalnav_status` / `goalnav_next`）；可选 `--root <dir>` |
+| `hook context [--root <dir>]` | 为 SessionStart hook 打印当前目标/进度/下一步/方向上下文；未初始化时静默退出 0 |
 | `status [--json] [--now <iso>]` | 打印文／JSON 进度摘要、标准覆盖、告警 |
 | `plan validate` | 只校验计划不落盘 |
 
@@ -121,16 +143,18 @@ B1（字符三元组余弦，阈值 0.2）precision 20%、recall 60%、误停 72
 
 - [项目总体规划](项目总体规划.md)
 - [架构设计](架构设计.md)（含 ADR 索引在 [docs/ADR-001-stack.md](docs/ADR-001-stack.md)、[ADR-002-dag-events.md](docs/ADR-002-dag-events.md)、[ADR-003-evidence-bound.md](docs/ADR-003-evidence-bound.md)、[ADR-004-reuse.md](docs/ADR-004-reuse.md)）
-- [周计划](周计划.md) · [第一周任务](第一周任务.md) · [第二周任务](第二周任务.md) · [第三周任务](第三周任务.md) · [开发日志](docs/log.md) · [评测报告](evals/report.md)
+- [周计划](周计划.md) · [第一周任务](第一周任务.md) · [第二周任务](第二周任务.md) · [第三周任务](第三周任务.md) · [第四周任务](第四周任务.md) · [开发日志](docs/log.md) · [评测报告](evals/report.md)
+- [Dogfood 记录](docs/dogfood.md) · [对比 Overture](docs/comparison-overture.md) · [MCP/Claude 适配说明](src/adapters/claude-code/README.md) · [DSH 薄壳](src/adapters/dsh/README.md)
 
 ## 开发
 
 ```bash
-node --test              # 单元 + 端到端（99 个用例）
+node --test              # 单元 + 端到端（114 个用例）
 node scripts/smoke.mjs   # 端到端冒烟：init → plan import → claim → verify → open
 node scripts/make-w2-fixture.mjs   # 重建 examples/w2-fixture（确定性）
 node evals/build-seed.mjs          # 重建 evals/tasks/T01..T10（确定性）
 node evals/run.mjs --check         # 种子集评测，硬门禁失败则退出 1
+node scripts/dogfood-w4.mjs        # 5 次 MCP dogfood 运行（写 docs/dogfood-results.json）
 ```
 
 demo 数据在 `examples/demo-cli-json/`（7 节点 DAG，`--json` 输出任务）。

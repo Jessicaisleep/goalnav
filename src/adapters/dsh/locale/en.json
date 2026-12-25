@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "GoalNav",
+    "description": "Goal-anchored progress tracking for long-horizon agent work: DAG plans, evidence-bound claims, drift warnings, and deterministic direction verdicts, exposed as agent tools plus a read-only settings panel.",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -1,0 +1,381 @@
+/**
+ * dsh-goalnav — GoalNav 在 DeepSeek Harness 里的本地薄壳（Host 部分）。
+ *
+ * 做什么：
+ *   1. 把 GoalNav 的 6 个核心操作注册成 Agent 工具，直接读写 goalnav 项目的
+ *      .goalnav/（目标、计划、事件、证据）。
+ *   2. 挂一条同源只读 HTTP 路由 GET /goalnav/summary，给设置页的面板拉状态。
+ *
+ * 这里刻意只放「胶水」：状态派生、校验、事件追加全部复用 goalnav 自己的
+ * src/core/session.js，绝不在插件里复制一份逻辑。薄壳以本地目录方式安装
+ * （DSH Plugins > Add plugin 选本目录），符号链接解析回 goalnav 仓库后，
+ * `../../core/session.js` 与其依赖 zod 都能正常解析。
+ *
+ * 宿主契约（来自 dsh-doc，踩过的坑不再改）：
+ *   - 顶层 `inject = ['tools']` 只写必需服务；`webServer` 是可选服务，必须
+ *     放在 `ctx.inject(['webServer'], ...)` 子 fiber 里，否则无头组合起不来。
+ *   - 工具输出必须是 lossless JSON：undefined / NaN / Class 实例会被宿主判定
+ *     为 `value is not lossless JSON`，整次调用失败 —— 出口统一洗一遍。
+ *   - 命名导出只保留 `apply` / `inject` / `name`，不混用默认导出。
+ */
+
+import path from 'node:path';
+import {
+  buildSummary,
+  initProject,
+  submitPlan,
+  appendClaim,
+  appendObservation,
+  SessionError,
+} from '../../core/session.js';
+
+export const name = 'dsh-goalnav';
+export const inject = ['tools'];
+
+/* ── lossless JSON 出口 ─────────────────────────────────────────────────── */
+
+function toLossless(value) {
+  if (value === undefined) return null;
+  if (value === null) return null;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'bigint') return String(value);
+  if (typeof value === 'function' || typeof value === 'symbol') return null;
+  if (typeof value !== 'object') return value;
+  if (Array.isArray(value)) return value.map(toLossless);
+  const proto = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) return String(value);
+  const out = {};
+  for (const key of Object.keys(value)) out[key] = toLossless(value[key]);
+  return out;
+}
+
+function renderResult(_args, value) {
+  const text = JSON.stringify(toLossless(value), null, 2);
+  return [{ type: 'text', text: text.length > 8000 ? `${text.slice(0, 8000)}\n…（截断）` : text }];
+}
+
+const OUTPUT = { schema: { type: 'object' }, render: renderResult };
+
+function guard(handler) {
+  return async (args, exec) => {
+    try {
+      return toLossless(await handler(args ?? {}, exec ?? {}));
+    } catch (error) {
+      if (error instanceof SessionError) {
+        return { ok: false, code: error.code, error: error.message };
+      }
+      return { ok: false, code: 'ERROR', error: error instanceof Error ? error.message : String(error) };
+    }
+  };
+}
+
+/* ── 根目录解析 ─────────────────────────────────────────────────────────── */
+
+/**
+ * 工具参数 root 优先；其次宿主执行上下文里的 cwd（不同宿主版本字段名
+ * 不完全一致，做保守兼容）；最后退回 GOALNAV_ROOT / 进程 cwd。
+ */
+function rootOf(args, exec) {
+  const candidate =
+    args.root ||
+    exec.cwd ||
+    exec.workdir ||
+    exec.session?.cwd ||
+    exec.agent?.cwd ||
+    process.env.GOALNAV_ROOT ||
+    process.cwd();
+  return path.resolve(String(candidate));
+}
+
+const ROOT_PROP = {
+  type: 'string',
+  description: 'GoalNav 项目根目录（含 .goalnav 的那个目录）。缺省依次取当前执行目录、GOALNAV_ROOT、进程 cwd。',
+};
+
+/* ── 工具定义 ───────────────────────────────────────────────────────────── */
+
+function buildToolDefinitions() {
+  return [
+    {
+      name: 'goalnav_init',
+      description:
+        'Initialize a GoalNav project root: write the goal (and optionally a plan) under .goalnav/, then derive state. Call once per project before other goalnav_* tools. Use force:true to re-initialize an existing project.',
+      parameters: {
+        type: 'object',
+        properties: {
+          goal: {
+            anyOf: [{ type: 'string' }, { type: 'object' }],
+            description: '目标文本，或完整 goal 对象（含 success_criteria / constraints / budget）。',
+          },
+          plan: {
+            type: 'object',
+            description: '可选的计划对象（nodes / edges / routes），格式同 goalnav 的 PlanSchema。',
+          },
+          force: { type: 'boolean', description: '项目已存在时是否重置（默认 false）。' },
+          root: ROOT_PROP,
+        },
+        required: ['goal'],
+      },
+      output: OUTPUT,
+      execute: guard(async (args, exec) => {
+        const root = rootOf(args, exec);
+        initProject({
+          root,
+          cwd: exec.cwd ?? process.cwd(),
+          goal: args.goal,
+          plan: args.plan,
+          force: args.force === true,
+        });
+        return { ok: true, root, summary: buildSummary({ root, window: 2 }) };
+      }),
+    },
+    {
+      name: 'goalnav_submit_plan',
+      description:
+        'Submit a new plan version for the GoalNav project. The plan must be fully specified: start/goal nodes, criteria, edges. Versions increment automatically; validate errors return code VALIDATION with details.',
+      parameters: {
+        type: 'object',
+        properties: {
+          plan: { type: 'object', description: '完整计划对象（nodes / edges / routes，可选 version）。' },
+          root: ROOT_PROP,
+        },
+        required: ['plan'],
+      },
+      output: OUTPUT,
+      execute: guard(async (args, exec) => {
+        const root = rootOf(args, exec);
+        const result = submitPlan({ root, cwd: exec.cwd ?? process.cwd(), plan: args.plan });
+        return {
+          ok: true,
+          root,
+          plan: result.plan,
+          warnings: result.warnings,
+          summary: buildSummary({ root, window: 2 }),
+        };
+      }),
+    },
+    {
+      name: 'goalnav_claim',
+      description:
+        'Record a claim of progress on one plan node, with evidence. Prefer file/artifact evidence with sha256 (omitted sha256 is computed from the file), git evidence with a real commit, or test evidence with the exact command. Claims whose evidence does not verify will still be recorded but derive as stale/unverified.',
+      parameters: {
+        type: 'object',
+        properties: {
+          node: { type: 'string', description: '计划节点 id。' },
+          text: { type: 'string', description: '声称完成了什么（一句话）。' },
+          evidence: {
+            type: 'array',
+            items: { type: 'object' },
+            description: '证据数组：{kind:"file",path,sha256?} | {kind:"artifact",path,sha256?} | {kind:"git",commit} | {kind:"test",cmd}。',
+          },
+          route: { type: 'string', description: '可选 route id。' },
+          actor: { enum: ['agent', 'human', 'system'], description: '默认 agent。' },
+          id: { type: 'string', description: '可选自定义事件 id。' },
+          root: ROOT_PROP,
+        },
+        required: ['node', 'text'],
+      },
+      output: OUTPUT,
+      execute: guard(async (args, exec) => {
+        const root = rootOf(args, exec);
+        const result = appendClaim({
+          root,
+          cwd: exec.cwd ?? process.cwd(),
+          node: args.node,
+          text: args.text,
+          evidence: args.evidence ?? [],
+          route: args.route,
+          actor: args.actor ?? 'agent',
+          id: args.id,
+        });
+        return {
+          ok: true,
+          root,
+          claim: result.claim,
+          nodeStatus: result.nodeStatus,
+          summary: buildSummary({ root, window: 2 }),
+        };
+      }),
+    },
+    {
+      name: 'goalnav_observe',
+      description:
+        'Append a non-claim observation to the trail: a note, a discovery, a dead end, a test re-run result, etc. Attach it to a plan node when the observation belongs to one; otherwise it is recorded as an off-plan trace that feeds direction analysis.',
+      parameters: {
+        type: 'object',
+        properties: {
+          summary: { type: 'string', description: '观察内容（一句话）。' },
+          node: { type: 'string', description: '可选，关联的计划节点 id。' },
+          kind: { type: 'string', description: 'note | discovery | dead-end | test.rerun | ... 默认 note。' },
+          data: { type: 'object', description: '可选的结构化数据。' },
+          actor: { enum: ['agent', 'human', 'system'], description: '默认 agent。' },
+          id: { type: 'string', description: '可选自定义事件 id。' },
+          root: ROOT_PROP,
+        },
+        required: ['summary'],
+      },
+      output: OUTPUT,
+      execute: guard(async (args, exec) => {
+        const root = rootOf(args, exec);
+        const result = appendObservation({
+          root,
+          cwd: exec.cwd ?? process.cwd(),
+          node: args.node,
+          kind: args.kind ?? 'note',
+          summary: args.summary,
+          data: args.data,
+          actor: args.actor ?? 'agent',
+          id: args.id,
+        });
+        return { ok: true, root, observation: result.observation, summary: buildSummary({ root, window: 2 }) };
+      }),
+    },
+    {
+      name: 'goalnav_status',
+      description:
+        'Read the current GoalNav summary: goal, plan version, criteria progress, node statuses, next actionable nodes, drift warnings and deterministic direction verdict. Read-only; safe to call any time.',
+      parameters: {
+        type: 'object',
+        properties: { root: ROOT_PROP },
+        required: [],
+      },
+      output: OUTPUT,
+      execute: guard(async (args, exec) => {
+        const root = rootOf(args, exec);
+        return { ok: true, root, summary: buildSummary({ root, window: 2 }) };
+      }),
+    },
+    {
+      name: 'goalnav_next',
+      description:
+        'Ask GoalNav what to work on next: returns the actionable frontier (nodes whose predecessors are all done). If no plan exists yet it tells you to submit one; if all required criteria are covered it says so.',
+      parameters: {
+        type: 'object',
+        properties: {
+          limit: { type: 'integer', description: '最多返回几个候选（默认 3）。' },
+          root: ROOT_PROP,
+        },
+        required: [],
+      },
+      output: OUTPUT,
+      execute: guard(async (args, exec) => {
+        const root = rootOf(args, exec);
+        const summary = buildSummary({ root, window: 2 });
+        const next = summary.next.slice(0, Math.max(1, Math.min(20, Number(args.limit) || 3)));
+        let hint = '按 next 顺序推进；每个节点完成后用 goalnav_claim 附证据提交。';
+        if (summary.progress.percent >= 100) {
+          hint = '所有必需 criteria 已覆盖：可以用 `goalnav verify --strict` 复核并把 view/report 交给用户。';
+        }
+        return { ok: true, root, next, hint, progress: summary.progress, direction: summary.direction };
+      }),
+    },
+  ];
+}
+
+/* ── 同源校验（给 HTTP 路由用） ────────────────────────────────────────── */
+
+function sameOrigin(request) {
+  const site = request.headers['sec-fetch-site'];
+  if (typeof site === 'string') return site === 'same-origin' || site === 'none';
+  const origin = request.headers.origin;
+  const host = request.headers.host;
+  if (typeof origin === 'string' && origin !== '') {
+    try {
+      return new URL(origin).host === host;
+    } catch {
+      return false;
+    }
+  }
+  if (typeof host === 'string' && host !== '') {
+    const name = host.split(':')[0];
+    return name === '127.0.0.1' || name === 'localhost' || name === '[::1]' || name === '::1';
+  }
+  return false;
+}
+
+function sendJson(response, status, body) {
+  const text = JSON.stringify(toLossless(body));
+  response.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+  });
+  response.end(text);
+}
+
+/* ── 宿主入口 ───────────────────────────────────────────────────────────── */
+
+export function apply(ctx) {
+  ctx.effect(() => {
+    const tools = ctx.tools;
+    if (tools === undefined || typeof tools.register !== 'function') return () => {};
+    const disposers = [];
+    for (const definition of buildToolDefinitions()) {
+      try {
+        disposers.push(tools.register(definition));
+      } catch (error) {
+        console.warn('[dsh-goalnav] tool register failed:', error?.message ?? error);
+      }
+    }
+    return () => {
+      for (const dispose of disposers) {
+        try {
+          dispose?.();
+        } catch {
+          /* 已释放 */
+        }
+      }
+    };
+  }, 'dsh-goalnav: tools');
+
+  // 可选服务：只在 webServer 子 fiber 里取，无头组合不依赖它。
+  ctx.inject(['webServer'], (webCtx) => {
+    webCtx.effect(() => {
+      const webServer = webCtx.get('webServer');
+      if (webServer === undefined || typeof webServer.register !== 'function') return () => {};
+      const dispose = webServer.register({
+        kind: 'exact',
+        path: '/goalnav/summary',
+        handler: async (request, response) => {
+          if (request.method !== 'GET') {
+            sendJson(response, 405, { error: 'method not allowed' });
+            return;
+          }
+          if (!sameOrigin(request)) {
+            sendJson(response, 403, { error: 'cross-origin request refused' });
+            return;
+          }
+          const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+          const raw = url.searchParams.get('root');
+          const root = raw && raw.trim() !== ''
+            ? path.resolve(raw)
+            : path.resolve(process.env.GOALNAV_ROOT || process.cwd());
+          try {
+            const summary = buildSummary({ root, window: 2 });
+            sendJson(response, 200, { ok: true, initialized: true, root, summary });
+          } catch (error) {
+            if (error instanceof SessionError && error.code === 'NOT_INITIALIZED') {
+              sendJson(response, 200, { ok: true, initialized: false, root });
+              return;
+            }
+            sendJson(response, 200, {
+              ok: false,
+              initialized: false,
+              root,
+              code: error instanceof SessionError ? error.code : 'ERROR',
+              error: error instanceof Error ? error.message : String(error),
+            });
+          }
+        },
+      });
+      console.log('[dsh-goalnav] mounted GET /goalnav/summary');
+      return () => {
+        try {
+          dispose?.();
+        } catch {
+          /* 已释放 */
+        }
+      };
+    }, 'dsh-goalnav: summary route');
+  });
+}

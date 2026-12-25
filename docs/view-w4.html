@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GoalNav — 写 docs/comparison-overture.md：对照 Overture（审批+点亮）与 GoalNav（方向+证据）</title>
+<style>
+:root { --border:#e5e7eb; --muted:#6b7280; --ink:#111827; --bg:#f8fafc; }
+* { box-sizing: border-box; }
+body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; color:var(--ink); background:#fff; }
+header { display:flex; align-items:flex-start; gap:14px; padding:12px 20px; border-bottom:1px solid var(--border); background:var(--bg); }
+.brand { font-weight:700; font-size:15px; letter-spacing:-0.02em; white-space:nowrap; }
+.titles { min-width:0; }
+h1 { font-size:16px; margin:0 0 4px; overflow-wrap:anywhere; }
+.meta { margin:0; font-size:12px; color:var(--muted); }
+.summary { margin-left:auto; display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
+.pill { font-size:12px; border:1px solid var(--border); border-radius:999px; padding:3px 10px; background:#fff; white-space:nowrap; }
+.pill.warn { border-color:#f97316; color:#9a3412; background:#fff7ed; }
+main { display:flex; height: calc(100vh - 128px); min-height:0; }
+.canvas { flex:1; min-width:0; overflow:auto; padding:10px; background:#fff; display:flex; align-items:center; justify-content:center; }
+svg#graph { display:block; width:100%; height:100%; min-width:0; min-height:0; }
+aside#panel { width:360px; flex:none; border-left:1px solid var(--border); padding:14px 18px; overflow:auto; background:#fff; }
+.legend { border-top:1px solid var(--border); padding:8px 20px; display:flex; flex-wrap:wrap; gap:6px 14px; font-size:12px; color:var(--muted); background:var(--bg); }
+.lg i { display:inline-block; width:12px; height:12px; border:1.5px solid; border-radius:3px; margin-right:4px; vertical-align:-2px; }
+.node { cursor:pointer; outline:none; }
+.node:hover .box, .node:focus-visible .box { stroke-width:3; }
+.node.selected .box { stroke-width:4; }
+.node.selected .title { text-decoration:underline; }
+.edge { stroke:#94a3b8; stroke-width:1.6; fill:none; }
+h2 { font-size:16px; margin:0 0 4px; overflow-wrap:anywhere; }
+h3 { font-size:12px; letter-spacing:0.04em; color:var(--muted); margin:16px 0 6px; }
+.muted { color:var(--muted); font-size:12px; }
+.state { font-weight:600; font-size:13px; margin:8px 0; }
+.st-done { color:#065f46; } .st-active { color:#92400e; } .st-pending { color:#6b7280; } .st-stale { color:#9a3412; } .st-failed { color:#991b1b; }
+ul { margin:6px 0; padding-left:18px; font-size:13px; }
+li { margin:4px 0; overflow-wrap:anywhere; }
+.claim { border:1px solid var(--border); border-radius:8px; padding:8px 10px; margin:8px 0; }
+.claim p { margin:6px 0; font-size:13px; }
+.claim-head { font-size:12px; }
+.ev { font-size:11px; border-radius:999px; padding:1px 7px; border:1px solid; }
+.ev-verified { color:#065f46; border-color:#10b981; background:#ecfdf5; }
+.ev-recorded { color:#1e40af; border-color:#3b82f6; background:#eff6ff; }
+.ev-invalid { color:#991b1b; border-color:#ef4444; background:#fef2f2; }
+.ev-stale { color:#9a3412; border-color:#f97316; background:#fff7ed; }
+code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size:12px; }
+.empty { color:var(--muted); padding:24px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">GoalNav</div>
+  <div class="titles">
+    <h1>目标：写 docs/comparison-overture.md：对照 Overture（审批+点亮）与 GoalNav（方向+证据）</h1>
+    <p class="meta">plan v1 · 生成于 2026-12-25T05:35:02.149Z</p>
+  </div>
+  <div class="summary">
+    <span class="pill">进度 4/4</span>
+    <span class="pill">标准 1/1</span>
+    
+    
+  </div>
+</header>
+<main>
+  <div class="canvas">
+<svg id="graph" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 424" width="340" height="424" preserveAspectRatio="xMidYMid meet" role="img" aria-label="计划 DAG">
+  <defs>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L8,4 L0,8 z" fill="#94a3b8" />
+    </marker>
+  </defs>
+<path class="edge" d="M 170 348 L 170 320 L 170 292" marker-end="url(#arrow)" />
+<path class="edge" d="M 143.03703703703704 240 L 114 212 L 114 158 L 114 104 L 143.03703703703704 76" marker-end="url(#arrow)" />
+<path class="edge" d="M 196.96296296296296 240 L 226 212 L 226 184" marker-end="url(#arrow)" />
+<path class="edge" d="M 226 132 L 226 104 L 196.96296296296296 76" marker-end="url(#arrow)" />
+<g class="node status-done kind-start" data-id="start" tabindex="0" role="button" aria-label="开始 — 完成·已验证">
+  <rect class="box" x="90" y="348" width="160" height="52" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="1.8" />
+  
+  <text class="title" x="170" y="371" text-anchor="middle" font-size="12" font-weight="600" fill="#111827">开始</text>
+  <text class="state-text" x="170" y="388" text-anchor="middle" font-size="11" fill="#065f46">✓ 完成·已验证</text>
+</g>
+<g class="node status-done kind-step" data-id="n1" tabindex="0" role="button" aria-label="整理 Overture 公开资料并起草对比 — 完成·已验证">
+  <rect class="box" x="24" y="240" width="292" height="52" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="1.8" />
+  
+  <text class="title" x="170" y="263" text-anchor="middle" font-size="12" font-weight="600" fill="#111827">整理 Overture 公开资料并起草对比</text>
+  <text class="state-text" x="170" y="280" text-anchor="middle" font-size="11" fill="#065f46">✓ 完成·已验证</text>
+</g>
+<g class="node status-done kind-step" data-id="n2" tabindex="0" role="button" aria-label="落盘文档并生成离线视图 — 完成·已验证">
+  <rect class="box" x="140" y="132" width="172" height="52" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="1.8" />
+  
+  <text class="title" x="226" y="155" text-anchor="middle" font-size="12" font-weight="600" fill="#111827">落盘文档并生成离线视图</text>
+  <text class="state-text" x="226" y="172" text-anchor="middle" font-size="11" fill="#065f46">✓ 完成·已验证</text>
+</g>
+<g class="node status-done kind-goal" data-id="goal" tabindex="0" role="button" aria-label="目标达成 — 完成·已验证">
+  <rect class="box" x="90" y="24" width="160" height="52" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="3.5" />
+  
+  <text class="title" x="170" y="47" text-anchor="middle" font-size="12" font-weight="600" fill="#111827">目标达成</text>
+  <text class="state-text" x="170" y="64" text-anchor="middle" font-size="11" fill="#065f46">✓ 完成·已验证</text>
+</g>
+</svg>
+  </div>
+  <aside id="panel">
+    <h2>证据面板</h2>
+    <p class="muted">点击图中的节点（或 Tab 聚焦后按回车）查看它的成功标准、声明与证据。</p>
+    
+    <h3>告警</h3><ul><li>invalid-event: event skipped: [unrecognized_keys] : Unrecognized key(s) in object: &#39;note&#39;</li></ul>
+  </aside>
+</main>
+<footer class="legend">
+  <span class="lg"><i style="background:#ffffff;border-color:#9ca3af"></i>○ 待办</span>
+  <span class="lg"><i style="background:#fffbeb;border-color:#f59e0b"></i>◐ 进行中</span>
+  <span class="lg"><i style="background:#ecfdf5;border-color:#10b981"></i>✓ 完成·已验证</span>
+  <span class="lg"><i style="background:#fef2f2;border-color:#ef4444"></i>✗ 失败</span>
+  <span class="lg"><i style="background:#fff7ed;border-color:#f97316"></i>⚠ 证据失效</span>
+  <span class="lg">粗边 = goal 节点</span>
+  <span class="lg">◇ = 决策</span>
+  <span class="lg">虚线 = 证据失效</span>
+</footer>
+<script id="data" type="application/json">{"goal":{"id":"g-dogfood-1","statement":"写 docs/comparison-overture.md：对照 Overture（审批+点亮）与 GoalNav（方向+证据）","criteria":{"sc1":{"id":"sc1","text":"docs/comparison-overture.md 存在且含对照表与边界说明","required":true,"covered":true,"claimed_by":["c-001"],"covered_by":["c-001"]}}},"plan_version":1,"plan_approved":null,"generated_at":"2026-12-25T05:35:02.149Z","counts":{"pending":0,"active":0,"done":4,"stale":0,"failed":0,"total":4},"criteria":{"covered":1,"required":1},"nodes":[{"id":"start","kind":"start","title":"开始","status":"done","criteria":[],"claims":[],"observations":[],"anchors":[]},{"id":"n1","kind":"step","title":"整理 Overture 公开资料并起草对比","status":"done","criteria":["sc1"],"claims":[{"id":"c-001","node":"n1","text":"写入 docs/comparison-overture.md（含对照表、定位差异、边界、来源）","status":"verified","route":null,"actor":"agent","ts":"2026-12-25T05:35:01.698Z","evidence":[{"kind":"file","path":"docs/comparison-overture.md","commit":null,"cmd":null,"exit":null,"sha256":"315cd6de09830a705454e826e8251c4414e6d3bc7ad6cbf03ab7c3a52e9a1428","actual_sha256":"315cd6de09830a705454e826e8251c4414e6d3bc7ad6cbf03ab7c3a52e9a1428","status":"verified","detail":"docs/comparison-overture.md sha256 315cd6de09830a705454e826e8251c4414e6d3bc7ad6cbf03ab7c3a52e9a1428","rechecked":false}]}],"observations":[],"anchors":[]},{"id":"n2","kind":"step","title":"落盘文档并生成离线视图","status":"done","criteria":[],"claims":[{"id":"c-002","node":"n2","text":"生成离线视图 docs/view-w4.html 并复核文档存在","status":"verified","route":null,"actor":"agent","ts":"2026-12-25T05:35:01.707Z","evidence":[{"kind":"file","path":"docs/comparison-overture.md","commit":null,"cmd":null,"exit":null,"sha256":"315cd6de09830a705454e826e8251c4414e6d3bc7ad6cbf03ab7c3a52e9a1428","actual_sha256":"315cd6de09830a705454e826e8251c4414e6d3bc7ad6cbf03ab7c3a52e9a1428","status":"verified","detail":"docs/comparison-overture.md sha256 315cd6de09830a705454e826e8251c4414e6d3bc7ad6cbf03ab7c3a52e9a1428","rechecked":false}]}],"observations":[],"anchors":[]},{"id":"goal","kind":"goal","title":"目标达成","status":"done","criteria":[],"claims":[],"observations":[],"anchors":[]}],"offplan":[],"offplan_counts":{"total":0,"claim":0,"observation":0,"anchor":0},"warnings":[{"code":"invalid-event","path":"events.0","message":"event skipped: [unrecognized_keys] : Unrecognized key(s) in object: 'note'"}]}</script>
+<script>
+(function () {
+  var data = JSON.parse(document.getElementById('data').textContent);
+  var graph = document.getElementById('graph');
+  var panel = document.getElementById('panel');
+  var STATUS = {
+    pending: ['○', '待办'], active: ['◐', '进行中'], done: ['✓', '完成·已验证'],
+    failed: ['✗', '失败'], stale: ['⚠', '证据失效']
+  };
+  var byId = {};
+  data.nodes.forEach(function (n) { byId[n.id] = n; });
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function evidence(e) {
+    var target = e.kind === 'git' ? e.commit : e.kind === 'test' ? e.cmd + ' (exit ' + e.exit + ')' : e.path;
+    var sha = e.sha256 ? '<br><span class="muted">sha256 ' + esc(e.sha256) + '</span>' : '';
+    return '<li><span class="ev ev-' + esc(e.status) + '">' + esc(e.status) + '</span> ' + esc(e.kind) +
+      ' <code>' + esc(target) + '</code>' + sha + '</li>';
+  }
+  function show(id) {
+    var node = byId[id];
+    if (!node) return;
+    if (graph) {
+      graph.querySelectorAll('.node').forEach(function (el) {
+        el.classList.toggle('selected', el.getAttribute('data-id') === id);
+      });
+    }
+    var st = STATUS[node.status] || [node.status, node.status];
+    var crit = node.criteria.map(function (cid) {
+      var c = data.goal.criteria[cid];
+      return c ? '<li>' + (c.covered ? '✓' : '○') + ' ' + esc(c.text) + '</li>' : '<li>' + esc(cid) + '</li>';
+    }).join('');
+    var claims = node.claims.map(function (c) {
+      var ev = c.evidence.length ? c.evidence.map(evidence).join('') : '<li class="muted">（无证据）</li>';
+      return '<div class="claim"><div class="claim-head"><span class="ev ev-' + esc(c.status) + '">' + esc(c.status) +
+        '</span> ' + esc(c.id) + (c.ts ? ' · ' + esc(c.ts.slice(0, 19).replace('T', ' ')) : '') + '</div><p>' +
+        esc(c.text) + '</p><ul>' + ev + '</ul></div>';
+    }).join('');
+    var obs = (node.observations || []).map(function (o) {
+      return '<li><code>' + esc(o.kind) + '</code> ' + esc(o.summary) +
+        (o.ts ? ' <span class="muted">· ' + esc(o.ts.slice(0, 19).replace('T', ' ')) + '</span>' : '') + '</li>';
+    }).join('');
+    var anchors = (node.anchors || []).map(function (a) {
+      return '<li><code>' + esc(a.commit.slice(0, 12)) + '</code>' +
+        (a.note ? ' ' + esc(a.note) : '') + '</li>';
+    }).join('');
+    panel.innerHTML = '<h2>' + esc(node.title) + '</h2><p class="muted">节点 ' + esc(node.id) + ' · 类型 ' + esc(node.kind) + '</p>' +
+      '<p class="state st-' + esc(node.status) + '">' + st[0] + ' ' + st[1] + '</p>' +
+      (crit ? '<h3>成功标准</h3><ul>' + crit + '</ul>' : '') +
+      '<h3>声明与证据（' + node.claims.length + '）</h3>' +
+      (claims || '<p class="muted">还没有声明（claim）。</p>') +
+      (obs ? '<h3>观察（' + node.observations.length + '）</h3><ul>' + obs + '</ul>' : '') +
+      (anchors ? '<h3>锚定（' + node.anchors.length + '）</h3><ul>' + anchors + '</ul>' : '');
+    panel.scrollTop = 0;
+  }
+  if (graph) {
+    graph.addEventListener('click', function (ev) {
+      var el = ev.target.closest('.node');
+      if (el) show(el.getAttribute('data-id'));
+    });
+    graph.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Enter' && ev.key !== ' ') return;
+      var el = ev.target.closest('.node');
+      if (!el) return;
+      ev.preventDefault();
+      show(el.getAttribute('data-id'));
+    });
+  }
+  var initial = decodeURIComponent(location.hash.slice(1));
+  if (initial && byId[initial]) show(initial);
+})();
+</script>
+
+</body>
+</html>
