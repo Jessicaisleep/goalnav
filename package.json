@@ -1,0 +1,25 @@
+{
+  "name": "goalnav",
+  "version": "0.0.1",
+  "description": "GPS navigator for long-horizon AI agents: goal-anchored DAG, evidence-bound progress, drift/detour verdicts",
+  "type": "module",
+  "bin": {
+    "goalnav": "./src/cli.js"
+  },
+  "files": [
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@dagrejs/dagre": "^1.1.8",
+    "zod": "^3.25.76"
+  }
+}
