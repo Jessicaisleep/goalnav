@@ -74,12 +74,26 @@ function verifyGitEvidence(ev, cwd) {
   };
 }
 
-function verifyTestEvidence(ev) {
+function verifyTestEvidence(ev, rerun) {
   if (typeof ev.cmd !== 'string' || ev.cmd.trim() === '') {
     return { status: 'invalid', detail: 'test evidence requires a non-empty "cmd"' };
   }
   if (!Number.isInteger(ev.exit)) {
     return { status: 'invalid', detail: 'test evidence requires an integer "exit"' };
+  }
+  if (rerun !== undefined) {
+    if (rerun.exit === 0) {
+      return {
+        status: 'verified',
+        detail: `command "${ev.cmd}" re-executed exit 0`,
+        rechecked: true,
+      };
+    }
+    return {
+      status: 'invalid',
+      detail: `command "${ev.cmd}" re-executed exit ${rerun.exit} (claim recorded exit ${ev.exit})`,
+      rechecked: true,
+    };
   }
   if (ev.exit !== 0) {
     return { status: 'invalid', detail: `command "${ev.cmd}" exited ${ev.exit}` };
@@ -88,10 +102,34 @@ function verifyTestEvidence(ev) {
 }
 
 /**
+ * Re-execute a recorded test command (only called by an explicit
+ * `verify --rerun`; never from state derivation by default).
+ * @returns {{exit: number, output: string, error?: string}}
+ */
+export function runTestCommand(cmd, cwd = process.cwd(), timeoutMs = 120000) {
+  let res;
+  try {
+    res = spawnSync(cmd, { shell: true, cwd, encoding: 'utf8', timeout: timeoutMs, windowsHide: true });
+  } catch (err) {
+    return { exit: 127, output: err.message, error: err.message };
+  }
+  if (res.error) {
+    const timedOut = res.error.code === 'ETIMEDOUT';
+    return {
+      exit: timedOut ? 124 : 127,
+      output: `${res.stdout ?? ''}${res.stderr ?? ''}`,
+      error: timedOut ? `timed out after ${timeoutMs}ms` : res.error.message,
+    };
+  }
+  return { exit: res.status ?? 1, output: `${res.stdout ?? ''}${res.stderr ?? ''}` };
+}
+
+/**
  * @param {object} evidence  an object matching EvidenceSchema
  * @param {string} cwd       project root that paths are relative to
+ * @param {{rerun?: {exit: number}}} [options]  explicit re-execution result for test evidence
  */
-export function verifyEvidence(evidence, cwd = process.cwd()) {
+export function verifyEvidence(evidence, cwd = process.cwd(), options = {}) {
   if (evidence === null || typeof evidence !== 'object') {
     return { status: 'invalid', detail: 'evidence must be an object' };
   }
@@ -103,7 +141,7 @@ export function verifyEvidence(evidence, cwd = process.cwd()) {
     case 'git':
       return verifyGitEvidence(evidence, cwd);
     case 'test':
-      return verifyTestEvidence(evidence);
+      return verifyTestEvidence(evidence, options.rerun);
     default:
       return { status: 'invalid', detail: `unknown evidence kind "${evidence.kind}"` };
   }

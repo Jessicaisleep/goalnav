@@ -77,6 +77,10 @@ export function appendEvent(root, event) {
   }
   try {
     mkdirSync(root, { recursive: true });
+    if (typeof stamped.id === 'string' && stamped.id !== '') {
+      const existing = readEvents(root).find((ev) => ev && ev.id === stamped.id);
+      if (existing) return existing; // idempotent: same id is never appended twice
+    }
     appendFileSync(path.join(root, 'events.jsonl'), `${JSON.stringify(stamped)}\n`, 'utf8');
   } catch (err) {
     throw new StoreError(`cannot append event: ${err.message}`, err);

@@ -6,11 +6,12 @@ import { verifyEvidence } from './evidence.js';
  *   done    a verified claim (or, for the goal node, fully covered required criteria)
  *   stale   a claim whose evidence stopped matching its snapshot
  *   failed  a claim whose evidence is invalid, and nothing verified
- *   active  linked / unverified claims, an observation, or partial criterion coverage
+ *   active  linked / unverified claims, an observation, or an anchor
  *   pending nothing happened yet
  */
 export const NODE_STATUSES = ['pending', 'active', 'done', 'stale', 'failed'];
 export const CLAIM_STATUSES = ['verified', 'linked', 'unverified', 'stale', 'invalid'];
+export const OFFLAN_TYPES = ['claim', 'observation', 'anchor'];
 
 function countStatuses(items, statuses) {
   const tally = {};
@@ -21,13 +22,36 @@ function countStatuses(items, statuses) {
   return tally;
 }
 
+function countTypes(items, types) {
+  const tally = { total: items.length };
+  for (const t of types) tally[t] = 0;
+  for (const item of items) {
+    if (tally[item.type] !== undefined) tally[item.type] += 1;
+  }
+  return tally;
+}
+
 /**
  * Recompute the whole state from goal + plan + append-only events.
  * Never trusts anything stored in state.json: state is a pure projection.
  *
- * @param {{goal: object, plan: object|null, events?: object[], cwd?: string, now?: string}} input
+ * @param {object} input
+ * @param {object} input.goal
+ * @param {object|null} [input.plan]
+ * @param {object[]} [input.events]
+ * @param {string} [input.cwd]
+ * @param {string} [input.now]
+ * @param {Map<string,{exit:number}>|null} [input.rerun]  explicit re-execution results
+ *        keyed `${claim.id}:${evidenceIndex}` (only passed by `verify --rerun`)
  */
-export function computeState({ goal, plan = null, events = [], cwd = process.cwd(), now = new Date().toISOString() }) {
+export function computeState({
+  goal,
+  plan = null,
+  events = [],
+  cwd = process.cwd(),
+  now = new Date().toISOString(),
+  rerun = null,
+}) {
   const warnings = [];
 
   // 1) Parse events. A malformed event is reported, never applied.
@@ -76,8 +100,9 @@ export function computeState({ goal, plan = null, events = [], cwd = process.cwd
     }
     usedIds.add(id);
 
-    const evidence = ev.evidence.map((item) => {
-      const result = verifyEvidence(item, cwd);
+    const evidence = ev.evidence.map((item, evIndex) => {
+      const rerunResult = rerun instanceof Map ? rerun.get(`${id}:${evIndex}`) : undefined;
+      const result = verifyEvidence(item, cwd, { rerun: rerunResult });
       return {
         kind: item.kind,
         path: item.path ?? null,
@@ -88,6 +113,7 @@ export function computeState({ goal, plan = null, events = [], cwd = process.cwd
         actual_sha256: result.actual_sha256 ?? null,
         status: result.status,
         detail: result.detail,
+        rechecked: result.rechecked === true,
       };
     });
     const counts = countStatuses(evidence, ['verified', 'recorded', 'invalid', 'stale']);
@@ -126,21 +152,83 @@ export function computeState({ goal, plan = null, events = [], cwd = process.cwd
 
   // 4) Observations: they can only wake a node up, never satisfy it.
   const observedNodes = new Set();
+  const observations = [];
+  const anchors = [];
+  const anchorsByNode = new Map();
   for (const ev of parsedEvents) {
-    if (ev.type !== 'observation') continue;
-    if (nodeById.has(ev.node)) {
-      observedNodes.add(ev.node);
-    } else {
-      offplan.push({
-        type: 'observation',
-        node: ev.node,
-        text: ev.text,
+    if (ev.type === 'observation') {
+      const summary = ev.summary ?? ev.text ?? '';
+      const kind = ev.kind ?? 'note';
+      if (ev.node !== undefined && nodeById.has(ev.node)) {
+        observedNodes.add(ev.node);
+        observations.push({
+          id: ev.id ?? null,
+          node: ev.node,
+          kind,
+          summary,
+          data: ev.data ?? null,
+          actor: ev.actor ?? 'agent',
+          ts: ev.ts ?? null,
+        });
+      } else {
+        offplan.push({
+          type: 'observation',
+          id: ev.id ?? null,
+          node: ev.node ?? null,
+          kind,
+          text: summary,
+          data: ev.data ?? null,
+          ts: ev.ts ?? null,
+        });
+      }
+      continue;
+    }
+    if (ev.type === 'anchor') {
+      const anchor = {
+        id: ev.id ?? null,
+        node: ev.node ?? null,
+        commit: ev.commit,
+        note: ev.note ?? null,
+        actor: ev.actor ?? 'agent',
         ts: ev.ts ?? null,
-      });
+      };
+      if (ev.node !== undefined && nodeById.has(ev.node)) {
+        observedNodes.add(ev.node);
+        anchors.push(anchor);
+        if (!anchorsByNode.has(ev.node)) anchorsByNode.set(ev.node, []);
+        anchorsByNode.get(ev.node).push(anchor);
+      } else {
+        offplan.push({
+          type: 'anchor',
+          id: ev.id ?? null,
+          node: ev.node ?? null,
+          commit: ev.commit,
+          note: ev.note ?? null,
+          ts: ev.ts ?? null,
+        });
+      }
     }
   }
 
-  // 5) Criterion coverage: only verified claims count.
+  // 5) Plan approvals: a human sign-off is valid only when it matches the
+  //    sha256 recorded by the plan.import of the same version.
+  const importShas = new Map();
+  const approvals = new Map();
+  for (const ev of parsedEvents) {
+    if (ev.type === 'plan.import') {
+      importShas.set(ev.version, ev.sha256);
+    } else if (ev.type === 'plan.approve') {
+      approvals.set(ev.version, { version: ev.version, sha256: ev.sha256, ts: ev.ts ?? null, actor: ev.actor });
+    }
+  }
+  let planApproved = null;
+  for (const [version, approval] of approvals) {
+    if (importShas.get(version) === approval.sha256) {
+      planApproved = { version, sha256: approval.sha256, ts: approval.ts };
+    }
+  }
+
+  // 6) Criterion coverage: only verified claims count.
   for (const claim of claims) {
     const node = nodeById.get(claim.node);
     if (!node) continue;
@@ -162,7 +250,7 @@ export function computeState({ goal, plan = null, events = [], cwd = process.cwd
     return node !== undefined && (node.criteria ?? []).some((cid) => requiredIds.has(cid));
   });
 
-  // 6) Node statuses.
+  // 7) Node statuses.
   const nodes = {};
   for (const node of planNodes) {
     if (node.kind === 'start') {
@@ -215,7 +303,11 @@ export function computeState({ goal, plan = null, events = [], cwd = process.cwd
       : null,
     nodes,
     claims,
+    observations,
+    anchors,
     offplan,
+    offplan_counts: countTypes(offplan, OFFLAN_TYPES),
+    plan_approved: planApproved,
     verdicts: [],
     counts,
     claim_counts: countStatuses(claims, CLAIM_STATUSES),
@@ -233,8 +325,15 @@ export function computeDrift(state) {
       drift.push(`claim ${claim.id} on node ${claim.node} has invalid evidence`);
     }
   }
-  for (const item of state.offplan) {
-    drift.push(`off-plan ${item.type} ${item.id ? `${item.id} ` : ''}targets unknown node "${item.node}"`);
+  for (const item of state.offplan ?? []) {
+    const label = `off-plan ${item.type}${item.id ? ` ${item.id}` : ''}`;
+    if (item.node === null || item.node === undefined) {
+      drift.push(`${label} has no node (collected as off-plan)`);
+    } else if (item.type === 'anchor') {
+      drift.push(`${label} targets unknown node "${item.node}" (commit ${item.commit})`);
+    } else {
+      drift.push(`${label} targets unknown node "${item.node}"`);
+    }
   }
   return drift;
 }
