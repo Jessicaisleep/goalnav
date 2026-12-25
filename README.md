@@ -3,7 +3,7 @@
 给长时程 AI agent 的 **GPS 导航仪**：锚定目标的 DAG 计划 + 绑定可校验证据的进度 + 离线单文件 HTML 视图。  
 （Goal-anchored DAG · evidence-bound progress · offline HTML view）
 
-> 当前状态：**v0.2.0 / M3**（W6：可达性与归因、重规划、预测与 Brier 校准；叠加 W5 多路线与分支后果）。
+> 当前状态：**v0.2.0 / M3**（W6：可达性与归因、重规划、预测与 Brier 校准；W7：回放、报告、导出与视图时间线；叠加 W5 多路线与分支后果）。
 > W4 加了 MCP server + DSH 薄壳 + Claude Code 模板 + 5 次 dogfood + npm 发布；W3 的方向判定（rules-v0 + 种子集评测）仍在。
 
 ## 安装
@@ -36,6 +36,15 @@ node src/cli.js approve                                                       # 
 node src/cli.js serve --port 3199                                             # http://127.0.0.1:3199/
 node src/cli.js replay --at 5 --json                                          # 重放第 5 条事件后的状态
 node src/cli.js verify --rerun --strict                                       # 重跑 test 证据，drift 退出 4
+```
+
+回放、报告与导出（W7）：
+
+```bash
+node src/cli.js replay --at 14 --out view.html      # 第 14 条事件后的离线 HTML（含判定时间线）
+node src/cli.js report --out report.md              # 事实型 markdown（--json 可机器读）
+node src/cli.js export --out run.jsonl              # JSONL 账本（goalnav.export/1）
+node src/cli.js export --format otel --out run.otel.json   # OTLP/JSON trace
 ```
 
 方向判定与评测（W3）：
@@ -82,7 +91,9 @@ pnpm run eval                               # 重建后的种子集评测，过�
 | `anchor --node <id> --commit <rev> [--note <text>] [--actor <a>] [--id <id>]` | 把节点锚定到一次 git 提交（`anchor`）；未知 commit 退出 2 |
 | `approve [--version <n>]` | 记录人类对最新（或指定）计划版本的批准（`plan.approve`，绑定计划 sha256）；幂等 |
 | `verify [--strict] [--rerun] [--timeout <ms>]` | 重新校验全部证据，写 `.goalnav/state.json`；`--strict` 有 drift 时退出码 4；`--rerun` 重跑 `test` 证据（不影响 state.json 的纯投影） |
-| `replay --at <n> [--json] [--now <iso>]` | 重放前 n+1 条事件后的状态（0-based，含第 n 条），不落盘 |
+| `replay --at <n> [--json] [--now <iso>] [--out <file>]` | 重放前 n+1 条事件后的状态（0-based，含第 n 条），不落盘；`--out` 写出带判定时间线的离线 HTML |
+| `report [--at <n>] [--json] [--now <iso>] [--out <file>]` | 事实型 markdown 报告：目标、进度与覆盖、判定时间线、证据、校准、未解决风险 |
+| `export [--format jsonl\|otel] [--at <n>] [--now <iso>] [--out <file>]` | 导出 JSONL 账本（`goalnav.export/1`）或 OTLP/JSON trace；规范与桥接见 [docs/export.md](docs/export.md) |
 | `serve [--port <n>] [--host <h>] [--now <iso>]` | 本地只读 HTTP 视图（默认 `127.0.0.1:3199`）；`GET /` 现场派生 HTML，`GET /version` 指纹；页面每 2s 轮询自动刷新 |
 | `check [--json] [--strict] [--at <n>] [--window <n>] [--now <iso>]` | 方向判定（rules-v0）：`advance` / `detour` / `drift` / `uncertain`；只读，不改事件流；`--strict` 判 drift 时退出码 4 |
 | `replan <plan.json> [--reason <text>] [--actor <a>]` | 导入重规划后的新版本：写 `plan.vN.json`（旧版本保留）、追加 `replan` 事件，返回与上一版的 diff 摘要 |
@@ -158,6 +169,7 @@ B1（字符三元组余弦，阈值 0.2）precision 20%、recall 60%、误停 72
 - 侧栏列出候选路线与卡片：默认显示成本、可逆性、证伪三项，`<details>` 展开预期证据 / 风险 / 验证；选中路线在图中加粗描边，节点面板显示「所在路线」。
 - 计划外声明、校验告警以告警条列出；`offplan_counts` 在摘要与告警条中单独计数。
 - 实时模式：`open` 产物是纯离线快照；`serve` 每次请求现场派生并注入 `/version` 轮询，文件不变时安静。
+- 证据抽屉与判定时间线（W7）：页头「收起/展开面板」切换右侧栏；页头 `证据失效 N` 药丸统计 stale claim + stale 节点；侧栏底部列出每个事件的判定（规则 id / 归因 / 摘要），`open`、`serve` 与 `replay --out` 一致。
 
 ## 设计原则（3 行）
 
@@ -169,16 +181,17 @@ B1（字符三元组余弦，阈值 0.2）precision 20%、recall 60%、误停 72
 
 - [项目总体规划](项目总体规划.md)
 - [架构设计](架构设计.md)（含 ADR 索引在 [docs/ADR-001-stack.md](docs/ADR-001-stack.md)、[ADR-002-dag-events.md](docs/ADR-002-dag-events.md)、[ADR-003-evidence-bound.md](docs/ADR-003-evidence-bound.md)、[ADR-004-reuse.md](docs/ADR-004-reuse.md)）
-- [周计划](周计划.md) · [第一周任务](第一周任务.md) · [第二周任务](第二周任务.md) · [第三周任务](第三周任务.md) · [第四周任务](第四周任务.md) · [第五周任务](第五周任务.md) · [第六周任务](第六周任务.md) · [开发日志](docs/log.md) · [评测报告](evals/report.md)
-- [Dogfood 记录](docs/dogfood.md) · [对比 Overture](docs/comparison-overture.md) · [MCP/Claude 适配说明](src/adapters/claude-code/README.md) · [DSH 薄壳](src/adapters/dsh/README.md)
+- [周计划](周计划.md) · [第一周任务](第一周任务.md) · [第二周任务](第二周任务.md) · [第三周任务](第三周任务.md) · [第四周任务](第四周任务.md) · [第五周任务](第五周任务.md) · [第六周任务](第六周任务.md) · [第七周任务](第七周任务.md) · [开发日志](docs/log.md) · [评测报告](evals/report.md)
+- [导出规范与桥接](docs/export.md) · [对比 Overture](docs/comparison-overture.md) · [对比 Overture / vibe-map](docs/comparison-vibe-map.md) · [MCP/Claude 适配说明](src/adapters/claude-code/README.md) · [DSH 薄壳](src/adapters/dsh/README.md)
 
 ## 开发
 
 ```bash
-node --test              # 单元 + 端到端（139 个用例）
+node --test              # 单元 + 端到端（149 个用例）
 node scripts/smoke.mjs   # 端到端冒烟：init → plan import → claim → verify → open
 node scripts/make-w2-fixture.mjs   # 重建 examples/w2-fixture（确定性）
 node scripts/make-w6-fixtures.mjs  # 重建 examples/w6-fixture 与 examples/w6-replan-demo
+node scripts/make-w7-reports.mjs   # 两次真实运行 → examples/reports/（report / JSONL / OTel）
 node evals/build-seed.mjs          # 重建 evals/tasks/T01..T10（确定性）
 node evals/run.mjs --check         # 种子集评测，硬门禁失败则退出 1
 node scripts/dogfood-w4.mjs        # 5 次 MCP dogfood 运行（写 docs/dogfood-results.json）
@@ -187,6 +200,7 @@ node scripts/dogfood-w4.mjs        # 5 次 MCP dogfood 运行（写 docs/dogfood
 demo 数据在 `examples/demo-cli-json/`（7 节点 DAG，`--json` 输出任务；含 3 条带完整卡片的候选路线：`main` / `fast` / `docs-first`）。
 W2 重放 fixture 在 `examples/w2-fixture/`（8 节点，执行到第 4 个节点，`manifest.json` 指向 `at`）。
 W6 fixture 在 `examples/w6-fixture/`（不可达归因）与 `examples/w6-replan-demo/`（replan 旧版本保留 + 5 条预测，Brier 0.092）。
+W7 真实运行产物在 `examples/reports/`（`report-run1.md`、`report-run2.md`、`run2.jsonl`、`run2.otel.json`）；可打开的演示视图是 `docs/view-w7.html`（截图 `docs/screenshot-w7.png`）。
 
 ## 许可
 

@@ -47,6 +47,8 @@ import {
   SessionError,
 } from './core/session.js';
 import { formatDiffText } from './core/replan.js';
+import { buildReportData, buildVerdictTimeline, formatReportMarkdown } from './core/report.js';
+import { buildJsonlExport, buildOtelExport, formatOtelJson } from './core/export.js';
 import {
   generateRouteSkeletons,
   requestRoutesFromLlm,
@@ -74,7 +76,9 @@ Commands:
   verify    Re-verify all evidence and write state.json (--rerun re-runs test cmds)
   status    Show derived progress (--json for machine output)
   open      Render and open the offline HTML view
-  replay    Rebuild state as of an event index (--at <eventIndex>)
+  replay    Rebuild state as of an event index (--at <eventIndex>) [--out <file>]
+  report    Print a markdown report as of an event index (--at, --json, --out)
+  export    Export evidence records as JSONL or OTLP trace JSON (--format jsonl|otel, --out)
   serve     Read-only local UI with live reload (127.0.0.1:3199)
   check     Adjudicate direction: advance | detour | drift | uncertain
   replan    Import a replanned version (keeps old plan.vN.json + diff view)
@@ -821,16 +825,36 @@ function cmdOpen(argv) {
     out: { type: 'string' },
     'no-open': { type: 'boolean' },
     now: { type: 'string' },
+    at: { type: 'string' },
   });
   const cwd = process.cwd();
   const root = resolveRoot(cwd);
-  const state = deriveAndPersist(root, { now: parsed.values.now });
+  let state;
+  let timeline = [];
+  if (parsed.values.at !== undefined) {
+    const at = Number(parsed.values.at);
+    state = replayState({ root, cwd, at, now: parsed.values.now });
+    timeline = buildVerdictTimeline({ root, cwd, now: state.generated_at, at });
+  } else {
+    state = deriveAndPersist(root, { now: parsed.values.now });
+    timeline = buildTimelineSafe(root, cwd, state.generated_at);
+  }
   const outPath = parsed.values.out ? path.resolve(cwd, parsed.values.out) : path.join(root, 'view.html');
   mkdirSync(path.dirname(outPath), { recursive: true });
-  writeFileSync(outPath, renderHtml(state), 'utf8');
+  writeFileSync(outPath, renderHtml(state, { timeline }), 'utf8');
   process.stdout.write(`wrote ${outPath}\n`);
   if (!parsed.values['no-open']) openInBrowser(outPath);
   return EXIT.OK;
+}
+
+/** Timeline for the current view; empty when there are no events yet. */
+function buildTimelineSafe(root, cwd, now) {
+  try {
+    return buildVerdictTimeline({ root, cwd, now });
+  } catch (err) {
+    if (err?.code === 'NO_EVENTS') return [];
+    throw err;
+  }
 }
 
 function zodIssues(error) {
@@ -1006,6 +1030,7 @@ function cmdReplay(argv) {
     at: { type: 'string' },
     json: { type: 'boolean' },
     now: { type: 'string' },
+    out: { type: 'string' },
   });
   if (parsed.values.at === undefined) {
     throw new CliError('usage: goalnav replay --at <eventIndex> [--json] [--now <iso>]', EXIT.USAGE);
@@ -1027,6 +1052,80 @@ function cmdReplay(argv) {
     process.stdout.write(`${JSON.stringify(state, null, 2)}\n`);
   } else {
     process.stdout.write(formatStatusText(state));
+  }
+  if (parsed.values.out) {
+    const timeline = buildVerdictTimeline({ root, cwd, now: state.generated_at, at });
+    const outPath = path.resolve(cwd, parsed.values.out);
+    mkdirSync(path.dirname(outPath), { recursive: true });
+    writeFileSync(outPath, renderHtml(state, { timeline }), 'utf8');
+    process.stdout.write(`wrote ${outPath}\n`);
+  }
+  return EXIT.OK;
+}
+
+// ------------------------------------------------------------- report ------
+
+function cmdReport(argv) {
+  const parsed = parse(argv, {
+    at: { type: 'string' },
+    json: { type: 'boolean' },
+    out: { type: 'string' },
+    now: { type: 'string' },
+  });
+  const cwd = process.cwd();
+  const root = resolveRoot(cwd);
+  const at = parsed.values.at === undefined ? undefined : Number(parsed.values.at);
+  const now = parsed.values.now ?? new Date().toISOString();
+  let data;
+  try {
+    data = buildReportData({ root, cwd, now, at });
+  } catch (err) {
+    throw new CliError(err.message, EXIT.USAGE);
+  }
+  const text = parsed.values.json ? `${JSON.stringify(data, null, 2)}\n` : formatReportMarkdown(data);
+  if (parsed.values.out) {
+    const outPath = path.resolve(cwd, parsed.values.out);
+    mkdirSync(path.dirname(outPath), { recursive: true });
+    writeFileSync(outPath, text, 'utf8');
+    process.stdout.write(`wrote ${outPath}\n`);
+  } else {
+    process.stdout.write(text);
+  }
+  return EXIT.OK;
+}
+
+// ------------------------------------------------------------- export ------
+
+function cmdExport(argv) {
+  const parsed = parse(argv, {
+    format: { type: 'string' },
+    at: { type: 'string' },
+    out: { type: 'string' },
+    now: { type: 'string' },
+  });
+  const format = parsed.values.format ?? 'jsonl';
+  if (format !== 'jsonl' && format !== 'otel') {
+    throw new CliError('--format must be "jsonl" or "otel"', EXIT.USAGE);
+  }
+  const cwd = process.cwd();
+  const root = resolveRoot(cwd);
+  const at = parsed.values.at === undefined ? undefined : Number(parsed.values.at);
+  const now = parsed.values.now ?? new Date().toISOString();
+  let text;
+  try {
+    text = format === 'otel'
+      ? formatOtelJson(buildOtelExport({ root, cwd, now, at }))
+      : buildJsonlExport({ root, cwd, now, at });
+  } catch (err) {
+    throw new CliError(err.message, EXIT.USAGE);
+  }
+  if (parsed.values.out) {
+    const outPath = path.resolve(cwd, parsed.values.out);
+    mkdirSync(path.dirname(outPath), { recursive: true });
+    writeFileSync(outPath, text, 'utf8');
+    process.stdout.write(`wrote ${outPath}\n`);
+  } else {
+    process.stdout.write(text);
   }
   return EXIT.OK;
 }
@@ -1341,6 +1440,8 @@ const COMMANDS = {
   status: cmdStatus,
   open: cmdOpen,
   replay: cmdReplay,
+  report: cmdReport,
+  export: cmdExport,
   serve: cmdServe,
   check: cmdCheck,
   replan: cmdReplan,

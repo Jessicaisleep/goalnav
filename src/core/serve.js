@@ -4,6 +4,7 @@ import path from 'node:path';
 import { readEvents, readGoal, readLatestPlan, resolveRoot } from './store.js';
 import { computeState } from './state.js';
 import { renderHtml } from '../view/render.js';
+import { buildVerdictTimeline } from './report.js';
 
 /**
  * Filesystem fingerprint used by the live view poller (架构设计.md §6.5).
@@ -77,7 +78,10 @@ export function createGoalnavServer({ cwd = process.cwd(), root, now } = {}) {
           cwd,
           ...(now !== undefined ? { now } : {}),
         });
-        const html = renderHtml(state, { live: true });
+        const timeline = events.length
+          ? buildVerdictTimeline({ root: dir, cwd, now: state.generated_at, at: events.length - 1 })
+          : [];
+        const html = renderHtml(state, { live: true, timeline });
         res.writeHead(200, {
           'Content-Type': 'text/html; charset=utf-8',
           'Cache-Control': 'no-store',

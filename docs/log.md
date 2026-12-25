@@ -252,3 +252,41 @@
 - 可复用的点：归因以 `attribution` + `route_reachability` 随每条 verdict 输出，R2r 与路线级失败复用同一套 `route_infeasible` 语义；预测配对显式 id 优先、否则同路线最近未配对。
 - 遗留风险：预测样本只有 demo 的 5 对（n_pairs=5），Brier 0.092 只证明计算通路，不代表真实校准质量；路线级失败阈值与可达性判定尚无评测集覆盖。
 - W7 第一件事：按周计划做回放、report.md、JSONL/OTel 导出与视图改进，并同步 DSH 薄壳的新工具。
+
+## 2026-12-25 · W7 D1 前缀回放与 `--out`
+
+- 做了什么：`replay --at <n> --out <file>` 写出带判定时间线的离线 HTML；`cmdOpen` 加 `--at`；`buildVerdictTimeline` 逐事件前缀跑 `check`。
+- 怎么验证：`tests/w7.test.js` 遍历 w6-replan-demo 全部事件索引，`replayState(at=i)` 与 `computeState(前缀)` 深一致；越界抛 `RangeError`；CLI `replay --out` 生成含时间线的 HTML。
+- 阻塞：无。
+
+## 2026-12-25 · W7 D2 报告（markdown）与时间线
+
+- 做了什么：`src/core/report.js` 的 `buildVerdictTimeline` / `buildReportData` / `formatReportMarkdown`；风险清单覆盖 drift、告警、未覆盖必需标准、stale/invalid/unverified/recorded 声明、off-plan、最近非 advance 判定与校准样本为 0；CLI `report [--json] [--out] [--at] [--now]`。
+- 怎么验证：`tests/w7.test.js` 报告用例（固定前缀确定性、表格 `|` 转义、init-only 项目退出 0）；`examples/reports/report-run1.md` 与 `report-run2.md` 由真实运行生成。
+- 阻塞：无。
+
+## 2026-12-25 · W7 D3 导出（JSONL 规范 + OTel）
+
+- 做了什么：`src/core/export.js`（`goalnav.export/1` JSONL 记录顺序 header→goal→plan×→event×→state；OTLP/JSON `resourceSpans`，root `goalnav.run` + 每事件 child span，确定性 traceId/spanId）；CLI `export --format jsonl|otel`。
+- 怎么验证：`tests/w7.test.js` 导出用例；`examples/reports/run2.jsonl`（6152 B，15 事件）与 `run2.otel.json`（18841 B，16 spans）；`docs/export.md` 的从零步骤在临时目录实测通过（init → plan import → observe → export 两种格式）。
+- 阻塞：无。注：OTel 导出里 `service.version` 仍写 `0.2.0`（v0.3.0 发布前更新）。
+
+## 2026-12-25 · W7 D4 视图改进
+
+- 做了什么：`render.js` 侧栏拆成 `#node-detail` + 静态区（路线/告警/时间线），加 `#panel-toggle` 收起/展开、`stale` 计数药丸、`verdict_timeline` 列表；`serve` 同样注入时间线。
+- 怎么验证：`tests/view.test.js` / `tests/w7.test.js`；用 Edge 无头截图 `docs/screenshot-w7.png`（w6-replan-demo 重放视图：5 节点、计划外计数、15 条判定时间线）。
+- 阻塞：无。
+
+## 2026-12-25 · W7 D5 真实运行报告、对比文档与门禁
+
+- 做了什么：`scripts/make-w7-reports.mjs` 两次真实任务运行（run1 严格校验通过；run2 观察失败→修复→replan→claim→预测/结果→verify，h2 成为 off-plan 风险故非 strict）；`docs/comparison-vibe-map.md`；`第七周任务.md`；README / 周计划更新。
+- 怎么验证：`node --test` 149 pass / 0 fail；`scripts/smoke.mjs` 11/11；`node evals/run.mjs --check` PASS（P100% R100% 误停 0% / uncertain 2.33%）。
+- 阻塞：无。
+
+## W7 复盘（5 行）
+
+- 砍了什么：报告只列事实、判定与风险，不做长篇分析；OTel 只导出 trace，不做 metrics/logs；第三方桥接只给最短 curl 路径，未做自动重试/批量。
+- 意外发现：w6-replan-demo 的 `work/` 与 `.goalnav/` 分离，演示视图需要先把 fixture（goal / plan.v1 / plan.v2 / events.jsonl）复制进临时项目的 `.goalnav`、把 `work/` 复制到项目根，再 `verify` + `replay`；仓库根 `.goalnav/` 里遗留的旧事件含 `note` 字段会在视图里出现 unrecognized_keys 告警，演示视图改用干净的 fixture 项目生成。
+- 可复用的点：时间线与报告都从同一份 `buildVerdictTimeline` 产出，`replay` / `report` / `export` / `serve` 共用前缀语义；`--now` 固定后产物逐字节可复现。
+- 遗留风险：两次运行是脚本化的真实 CLI 操作，不是独立 agent 长任务；第三方 OTLP 端点未实际发送；DSH 薄壳仍是 W4 的 6 个工具，尚未同步 W5/W6 新增工具。
+- W8 第一件事：做 15–20 任务终评（扩充标注）、校准报告、3 pilot 或明确记录未达成、npm/GitHub Release/v0.3.0、go/no-go 文档。

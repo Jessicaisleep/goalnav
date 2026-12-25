@@ -1,0 +1,635 @@
+{
+  "resourceSpans": [
+    {
+      "resource": {
+        "attributes": [
+          {
+            "key": "service.name",
+            "value": {
+              "stringValue": "goalnav"
+            }
+          },
+          {
+            "key": "service.version",
+            "value": {
+              "stringValue": "0.2.0"
+            }
+          },
+          {
+            "key": "goalnav.goal_id",
+            "value": {
+              "stringValue": "g-w7-parse"
+            }
+          }
+        ]
+      },
+      "scopeSpans": [
+        {
+          "scope": {
+            "name": "goalnav",
+            "version": "0.2.0"
+          },
+          "spans": [
+            {
+              "traceId": "c8b62e62c2eec39d3f01d3ecc2a5b99d",
+              "spanId": "93f2b0dfae73805f",
+              "name": "goalnav.run",
+              "kind": 1,
+              "startTimeUnixNano": "1798207200000000000",
+              "endTimeUnixNano": "1798207207000000000",
+              "attributes": [
+                {
+                  "key": "goalnav.goal_id",
+                  "value": {
+                    "stringValue": "g-w7-parse"
+                  }
+                },
+                {
+                  "key": "goalnav.goal_statement",
+                  "value": {
+                    "stringValue": "修复 parseDuration 的分钟进位 bug，并在回归失败后重规划"
+                  }
+                },
+                {
+                  "key": "goalnav.plan_version",
+                  "value": {
+                    "doubleValue": 2
+                  }
+                },
+                {
+                  "key": "goalnav.event_count",
+                  "value": {
+                    "doubleValue": 7
+                  }
+                },
+                {
+                  "key": "goalnav.final_verdict",
+                  "value": {
+                    "stringValue": "advance"
+                  }
+                },
+                {
+                  "key": "goalnav.final_verdict_subtype",
+                  "value": {
+                    "stringValue": "coverage"
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c8b62e62c2eec39d3f01d3ecc2a5b99d",
+              "spanId": "dfdb945064e7c478",
+              "parentSpanId": "93f2b0dfae73805f",
+              "name": "goalnav.goal.update",
+              "kind": 1,
+              "startTimeUnixNano": "1798207200000000000",
+              "endTimeUnixNano": "1798207200001000000",
+              "attributes": [
+                {
+                  "key": "goalnav.event_index",
+                  "value": {
+                    "doubleValue": 0
+                  }
+                },
+                {
+                  "key": "goalnav.event_type",
+                  "value": {
+                    "stringValue": "goal.update"
+                  }
+                },
+                {
+                  "key": "goalnav.event_ts",
+                  "value": {
+                    "stringValue": "2026-12-25T14:00:00.000Z"
+                  }
+                },
+                {
+                  "key": "goalnav.actor",
+                  "value": {
+                    "stringValue": "human"
+                  }
+                },
+                {
+                  "key": "goalnav.evidence_kinds",
+                  "value": {
+                    "arrayValue": {
+                      "values": []
+                    }
+                  }
+                },
+                {
+                  "key": "goalnav.verdict",
+                  "value": {
+                    "stringValue": "uncertain"
+                  }
+                },
+                {
+                  "key": "goalnav.verdict_subtype",
+                  "value": {
+                    "stringValue": "insufficient"
+                  }
+                },
+                {
+                  "key": "goalnav.rule_ids",
+                  "value": {
+                    "arrayValue": {
+                      "values": [
+                        {
+                          "stringValue": "R7"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c8b62e62c2eec39d3f01d3ecc2a5b99d",
+              "spanId": "e8945e18625b98aa",
+              "parentSpanId": "93f2b0dfae73805f",
+              "name": "goalnav.plan.import",
+              "kind": 1,
+              "startTimeUnixNano": "1798178980777000000",
+              "endTimeUnixNano": "1798178980778000000",
+              "attributes": [
+                {
+                  "key": "goalnav.event_index",
+                  "value": {
+                    "doubleValue": 1
+                  }
+                },
+                {
+                  "key": "goalnav.event_type",
+                  "value": {
+                    "stringValue": "plan.import"
+                  }
+                },
+                {
+                  "key": "goalnav.event_ts",
+                  "value": {
+                    "stringValue": "2026-12-25T06:09:40.777Z"
+                  }
+                },
+                {
+                  "key": "goalnav.version",
+                  "value": {
+                    "doubleValue": 1
+                  }
+                },
+                {
+                  "key": "goalnav.evidence_kinds",
+                  "value": {
+                    "arrayValue": {
+                      "values": []
+                    }
+                  }
+                },
+                {
+                  "key": "goalnav.verdict",
+                  "value": {
+                    "stringValue": "uncertain"
+                  }
+                },
+                {
+                  "key": "goalnav.verdict_subtype",
+                  "value": {
+                    "stringValue": "insufficient"
+                  }
+                },
+                {
+                  "key": "goalnav.rule_ids",
+                  "value": {
+                    "arrayValue": {
+                      "values": [
+                        {
+                          "stringValue": "R7"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c8b62e62c2eec39d3f01d3ecc2a5b99d",
+              "spanId": "3c0115357fa36ea7",
+              "parentSpanId": "93f2b0dfae73805f",
+              "name": "goalnav.observation",
+              "kind": 1,
+              "startTimeUnixNano": "1798207202000000000",
+              "endTimeUnixNano": "1798207202001000000",
+              "attributes": [
+                {
+                  "key": "goalnav.event_index",
+                  "value": {
+                    "doubleValue": 2
+                  }
+                },
+                {
+                  "key": "goalnav.event_type",
+                  "value": {
+                    "stringValue": "observation"
+                  }
+                },
+                {
+                  "key": "goalnav.event_ts",
+                  "value": {
+                    "stringValue": "2026-12-25T14:00:02.000Z"
+                  }
+                },
+                {
+                  "key": "goalnav.actor",
+                  "value": {
+                    "stringValue": "agent"
+                  }
+                },
+                {
+                  "key": "goalnav.node",
+                  "value": {
+                    "stringValue": "n1"
+                  }
+                },
+                {
+                  "key": "goalnav.evidence_kinds",
+                  "value": {
+                    "arrayValue": {
+                      "values": []
+                    }
+                  }
+                },
+                {
+                  "key": "goalnav.verdict",
+                  "value": {
+                    "stringValue": "uncertain"
+                  }
+                },
+                {
+                  "key": "goalnav.verdict_subtype",
+                  "value": {
+                    "stringValue": "insufficient"
+                  }
+                },
+                {
+                  "key": "goalnav.rule_ids",
+                  "value": {
+                    "arrayValue": {
+                      "values": [
+                        {
+                          "stringValue": "R7"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c8b62e62c2eec39d3f01d3ecc2a5b99d",
+              "spanId": "50074d43baa1e37c",
+              "parentSpanId": "93f2b0dfae73805f",
+              "name": "goalnav.replan",
+              "kind": 1,
+              "startTimeUnixNano": "1798207204000000000",
+              "endTimeUnixNano": "1798207204001000000",
+              "attributes": [
+                {
+                  "key": "goalnav.event_index",
+                  "value": {
+                    "doubleValue": 3
+                  }
+                },
+                {
+                  "key": "goalnav.event_type",
+                  "value": {
+                    "stringValue": "replan"
+                  }
+                },
+                {
+                  "key": "goalnav.event_ts",
+                  "value": {
+                    "stringValue": "2026-12-25T14:00:04.000Z"
+                  }
+                },
+                {
+                  "key": "goalnav.actor",
+                  "value": {
+                    "stringValue": "agent"
+                  }
+                },
+                {
+                  "key": "goalnav.version",
+                  "value": {
+                    "doubleValue": 2
+                  }
+                },
+                {
+                  "key": "goalnav.evidence_kinds",
+                  "value": {
+                    "arrayValue": {
+                      "values": []
+                    }
+                  }
+                },
+                {
+                  "key": "goalnav.verdict",
+                  "value": {
+                    "stringValue": "detour"
+                  }
+                },
+                {
+                  "key": "goalnav.verdict_subtype",
+                  "value": {
+                    "stringValue": "replan"
+                  }
+                },
+                {
+                  "key": "goalnav.rule_ids",
+                  "value": {
+                    "arrayValue": {
+                      "values": [
+                        {
+                          "stringValue": "R3"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c8b62e62c2eec39d3f01d3ecc2a5b99d",
+              "spanId": "4e4ce358f9485f54",
+              "parentSpanId": "93f2b0dfae73805f",
+              "name": "goalnav.claim",
+              "kind": 1,
+              "startTimeUnixNano": "1798207205000000000",
+              "endTimeUnixNano": "1798207205001000000",
+              "attributes": [
+                {
+                  "key": "goalnav.event_index",
+                  "value": {
+                    "doubleValue": 4
+                  }
+                },
+                {
+                  "key": "goalnav.event_type",
+                  "value": {
+                    "stringValue": "claim"
+                  }
+                },
+                {
+                  "key": "goalnav.event_ts",
+                  "value": {
+                    "stringValue": "2026-12-25T14:00:05.000Z"
+                  }
+                },
+                {
+                  "key": "goalnav.actor",
+                  "value": {
+                    "stringValue": "agent"
+                  }
+                },
+                {
+                  "key": "goalnav.node",
+                  "value": {
+                    "stringValue": "r1"
+                  }
+                },
+                {
+                  "key": "goalnav.evidence_count",
+                  "value": {
+                    "doubleValue": 3
+                  }
+                },
+                {
+                  "key": "goalnav.evidence_kinds",
+                  "value": {
+                    "arrayValue": {
+                      "values": [
+                        {
+                          "stringValue": "file"
+                        },
+                        {
+                          "stringValue": "file"
+                        },
+                        {
+                          "stringValue": "test"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "key": "goalnav.verdict",
+                  "value": {
+                    "stringValue": "advance"
+                  }
+                },
+                {
+                  "key": "goalnav.verdict_subtype",
+                  "value": {
+                    "stringValue": "coverage"
+                  }
+                },
+                {
+                  "key": "goalnav.rule_ids",
+                  "value": {
+                    "arrayValue": {
+                      "values": [
+                        {
+                          "stringValue": "R4"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c8b62e62c2eec39d3f01d3ecc2a5b99d",
+              "spanId": "8b81dee39933a7b3",
+              "parentSpanId": "93f2b0dfae73805f",
+              "name": "goalnav.prediction",
+              "kind": 1,
+              "startTimeUnixNano": "1798207206000000000",
+              "endTimeUnixNano": "1798207206001000000",
+              "attributes": [
+                {
+                  "key": "goalnav.event_index",
+                  "value": {
+                    "doubleValue": 5
+                  }
+                },
+                {
+                  "key": "goalnav.event_type",
+                  "value": {
+                    "stringValue": "prediction"
+                  }
+                },
+                {
+                  "key": "goalnav.event_ts",
+                  "value": {
+                    "stringValue": "2026-12-25T14:00:06.000Z"
+                  }
+                },
+                {
+                  "key": "goalnav.actor",
+                  "value": {
+                    "stringValue": "agent"
+                  }
+                },
+                {
+                  "key": "goalnav.route",
+                  "value": {
+                    "stringValue": "main"
+                  }
+                },
+                {
+                  "key": "goalnav.evidence_kinds",
+                  "value": {
+                    "arrayValue": {
+                      "values": []
+                    }
+                  }
+                },
+                {
+                  "key": "goalnav.p",
+                  "value": {
+                    "doubleValue": 0.9
+                  }
+                },
+                {
+                  "key": "goalnav.verdict",
+                  "value": {
+                    "stringValue": "advance"
+                  }
+                },
+                {
+                  "key": "goalnav.verdict_subtype",
+                  "value": {
+                    "stringValue": "coverage"
+                  }
+                },
+                {
+                  "key": "goalnav.rule_ids",
+                  "value": {
+                    "arrayValue": {
+                      "values": [
+                        {
+                          "stringValue": "R4"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c8b62e62c2eec39d3f01d3ecc2a5b99d",
+              "spanId": "94c661bab5383637",
+              "parentSpanId": "93f2b0dfae73805f",
+              "name": "goalnav.outcome",
+              "kind": 1,
+              "startTimeUnixNano": "1798207207000000000",
+              "endTimeUnixNano": "1798207207001000000",
+              "attributes": [
+                {
+                  "key": "goalnav.event_index",
+                  "value": {
+                    "doubleValue": 6
+                  }
+                },
+                {
+                  "key": "goalnav.event_type",
+                  "value": {
+                    "stringValue": "outcome"
+                  }
+                },
+                {
+                  "key": "goalnav.event_ts",
+                  "value": {
+                    "stringValue": "2026-12-25T14:00:07.000Z"
+                  }
+                },
+                {
+                  "key": "goalnav.actor",
+                  "value": {
+                    "stringValue": "agent"
+                  }
+                },
+                {
+                  "key": "goalnav.route",
+                  "value": {
+                    "stringValue": "main"
+                  }
+                },
+                {
+                  "key": "goalnav.evidence_kinds",
+                  "value": {
+                    "arrayValue": {
+                      "values": []
+                    }
+                  }
+                },
+                {
+                  "key": "goalnav.success",
+                  "value": {
+                    "boolValue": true
+                  }
+                },
+                {
+                  "key": "goalnav.verdict",
+                  "value": {
+                    "stringValue": "advance"
+                  }
+                },
+                {
+                  "key": "goalnav.verdict_subtype",
+                  "value": {
+                    "stringValue": "coverage"
+                  }
+                },
+                {
+                  "key": "goalnav.rule_ids",
+                  "value": {
+                    "arrayValue": {
+                      "values": [
+                        {
+                          "stringValue": "R4"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

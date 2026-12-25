@@ -125,6 +125,15 @@ li { margin:4px 0; overflow-wrap:anywhere; }
 .ev-stale { color:#9a3412; border-color:#f97316; background:#fff7ed; }
 code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size:12px; }
 .empty { color:var(--muted); padding:24px; }
+aside#panel.closed { display:none; }
+button.pill { cursor:pointer; }
+#timeline-list { padding-left:0; margin:0; }
+.tl-item { list-style:none; border-left:3px solid var(--border); padding:4px 0 4px 8px; margin:6px 0; font-size:12px; overflow-wrap:anywhere; }
+.tl-advance { border-left-color:#10b981; }
+.tl-detour { border-left-color:#f59e0b; }
+.tl-drift { border-left-color:#ef4444; }
+.tl-uncertain { border-left-color:#94a3b8; }
+.tl-ts { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size:11px; color:var(--muted); }
 `;
 
 // Plain vanilla JS for the drawer. Kept in sync with the payload below.
@@ -133,6 +142,7 @@ const CLIENT_JS = `
   var data = JSON.parse(document.getElementById('data').textContent);
   var graph = document.getElementById('graph');
   var panel = document.getElementById('panel');
+  var detail = document.getElementById('node-detail');
   var STATUS = {
     pending: ['○', '待办'], active: ['◐', '进行中'], done: ['✓', '完成·已验证'],
     failed: ['✗', '失败'], stale: ['⚠', '证据失效']
@@ -182,7 +192,7 @@ const CLIENT_JS = `
     var routeHtml = inRoutes.map(function (r) {
       return '<li>' + (r.id === selRoute ? '★ ' : '') + esc(r.id) + ' — ' + esc(r.name) + '</li>';
     }).join('');
-    panel.innerHTML = '<h2>' + esc(node.title) + '</h2><p class="muted">节点 ' + esc(node.id) + ' · 类型 ' + esc(node.kind) + '</p>' +
+    detail.innerHTML = '<h2>' + esc(node.title) + '</h2><p class="muted">节点 ' + esc(node.id) + ' · 类型 ' + esc(node.kind) + '</p>' +
       '<p class="state st-' + esc(node.status) + '">' + st[0] + ' ' + st[1] + '</p>' +
       (crit ? '<h3>成功标准</h3><ul>' + crit + '</ul>' : '') +
       (routeHtml ? '<h3>所在路线</h3><ul>' + routeHtml + '</ul>' : '') +
@@ -191,6 +201,24 @@ const CLIENT_JS = `
       (obs ? '<h3>观察（' + node.observations.length + '）</h3><ul>' + obs + '</ul>' : '') +
       (anchors ? '<h3>锚定（' + node.anchors.length + '）</h3><ul>' + anchors + '</ul>' : '');
     panel.scrollTop = 0;
+  }
+  function renderTimeline() {
+    var host = document.getElementById('timeline-list');
+    if (!host) return;
+    var items = data.verdict_timeline || [];
+    if (items.length === 0) {
+      host.innerHTML = '<p class="muted">（暂无判定记录）</p>';
+      return;
+    }
+    host.innerHTML = items.map(function (it) {
+      var att = it.attribution;
+      var attText = att ? (typeof att === 'string' ? att : (att.level || '') + (att.target ? ':' + att.target : '')) : '';
+      return '<li class="tl-item tl-' + esc(it.verdict) + '"><span class="tl-ts">#' + esc(it.index) + ' ' +
+        esc((it.ts || '').slice(11, 19)) + '</span> <b>' + esc(it.verdict) + '</b> <span class="muted">' +
+        esc(it.subtype) + '</span>' + (it.event_type ? ' · <code>' + esc(it.event_type) + '</code>' : '') +
+        '<div class="muted">' + esc((it.rule_ids || []).join(', ')) +
+        (attText ? ' — ' + esc(attText) : '') + '</div></li>';
+    }).join('');
   }
   if (graph) {
     graph.addEventListener('click', function (ev) {
@@ -207,6 +235,14 @@ const CLIENT_JS = `
   }
   var initial = decodeURIComponent(location.hash.slice(1));
   if (initial && byId[initial]) show(initial);
+  renderTimeline();
+  var toggle = document.getElementById('panel-toggle');
+  if (toggle) {
+    toggle.addEventListener('click', function () {
+      panel.classList.toggle('closed');
+      toggle.textContent = panel.classList.contains('closed') ? '展开面板' : '收起面板';
+    });
+  }
 })();
 `;
 
@@ -256,6 +292,9 @@ export function renderHtml(state, options = {}) {
     && state.plan_approved.version === state.plan_version;
   const routes = state.routes ?? [];
   const selectedRoute = state.selected_route?.route ?? null;
+  const timeline = options.timeline ?? [];
+  const staleClaims = state.claims.filter((c) => c.status === 'stale').length;
+  const staleNodes = Object.values(state.nodes ?? {}).filter((s) => s === 'stale').length;
 
   const payload = {
     goal: { id: state.goal.id, statement: state.goal.statement, criteria: state.goal.criteria },
@@ -279,6 +318,7 @@ export function renderHtml(state, options = {}) {
     offplan,
     offplan_counts: state.offplan_counts ?? null,
     warnings,
+    verdict_timeline: timeline,
   };
   const json = JSON.stringify(payload).replace(/</g, '\\u003c');
 
@@ -299,6 +339,7 @@ export function renderHtml(state, options = {}) {
   const warningsHtml = warnings.length === 0
     ? ''
     : `<h3>告警</h3><ul>${warnings.map((w) => `<li>${esc(w.code)}: ${esc(w.message ?? '')}</li>`).join('')}</ul>`;
+  const timelineHtml = `<section id="timeline"><h3>判定时间线（${timeline.length}）</h3><div id="timeline-list"></div></section>`;
 
   const range = (r) => `${r.min}–${r.max}`;
   const routesHtml = routes.length === 0
@@ -333,6 +374,8 @@ export function renderHtml(state, options = {}) {
     ${routes.length > 0 ? `<span class="pill">路线 ${selectedRoute ? esc(selectedRoute) : `未选（${routes.length}）`}</span>` : ''}
     ${approved ? '<span class="pill">已批准</span>' : ''}
     ${offplan.length > 0 ? `<span class="pill warn">计划外 ${offplan.length}</span>` : ''}
+    ${staleClaims > 0 || staleNodes > 0 ? `<span class="pill warn">证据失效 ${staleClaims + staleNodes}</span>` : ''}
+    <button class="pill" id="panel-toggle" type="button">收起面板</button>
   </div>
 </header>
 <main>
@@ -340,11 +383,16 @@ export function renderHtml(state, options = {}) {
 ${renderSvg(state)}
   </div>
   <aside id="panel">
-    <h2>证据面板</h2>
-    <p class="muted">点击图中的节点（或 Tab 聚焦后按回车）查看它的成功标准、声明与证据。</p>
-    ${routesHtml}
-    ${offplanHtml}
-    ${warningsHtml}
+    <div id="node-detail">
+      <h2>证据面板</h2>
+      <p class="muted">点击图中的节点（或 Tab 聚焦后按回车）查看它的成功标准、声明与证据。</p>
+    </div>
+    <div id="static-sections">
+      ${routesHtml}
+      ${offplanHtml}
+      ${warningsHtml}
+      ${timelineHtml}
+    </div>
   </aside>
 </main>
 <footer class="legend">
