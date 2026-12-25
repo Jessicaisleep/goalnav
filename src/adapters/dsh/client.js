@@ -28,6 +28,9 @@ window.__ModuleLoader__.load({
     const NODE_GAP_X = 20
     const NODE_GAP_Y = 54
     const MARGIN = 20
+    const MASCOT_W = 68
+    const MASCOT_H = 70
+    const TOP_MARGIN = MASCOT_H + 6
     const MAX_TITLE_LINES = 3
 
     /* 大肥鱼（CC BY-NC 4.0，见 assets/NOTICE.md）：内嵌为 data URI，不依赖运行时路由
@@ -612,7 +615,7 @@ window.__ModuleLoader__.load({
       const contentW = Math.max(nodeW, ...widths)
       const canvasW = Math.max(360, contentW + MARGIN * 2)
       const positions = {}
-      let y = MARGIN
+      let y = TOP_MARGIN
       for (const layer of layerKeys) {
         const row = byLayer.get(layer)
         const rowW = row.length * nodeW + Math.max(0, row.length - 1) * NODE_GAP_X
@@ -1693,12 +1696,12 @@ window.__ModuleLoader__.load({
                   'g',
                   {
                     className: 'gn-fish',
-                    style: { transform: `translate(${fishPos.x + fishPos.w - 50}px, ${fishPos.y - 50}px)` },
+                    style: { transform: `translate(${fishPos.x + fishPos.w - MASCOT_W}px, ${fishPos.y - MASCOT_H - 4}px)` },
                   },
                   h('title', null, `大肥鱼正在 ${fishId} 干活`),
                   h(
                     'foreignObject',
-                    { width: 68, height: 70, x: 0, y: 0, className: 'gn-fish-fo' },
+                    { width: MASCOT_W, height: MASCOT_H, x: 0, y: 0, className: 'gn-fish-fo' },
                     h('video', {
                       key: mascotAnim,
                       className: 'gn-fish-video',

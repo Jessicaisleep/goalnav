@@ -347,3 +347,10 @@
 - 怎么验证：`node --check src/adapters/dsh/client.js` 与 `index.js` 通过；`node --test` → 158 tests / 158 pass / 0 fail（20.4 s）；ffprobe 确认 5 段均 VP9 160x165 24fps ALPHA_MODE=1；无头 Edge（`--headless=old`）经本地静态预览（http://127.0.0.1:8765，模拟 `/goalnav/asset/dafeiyu/*.webm`）渲染，截图里大肥鱼透明显示在节点右上角、无破图、无黑底。
 - 阻塞/说明：独立预览不能替代 DSH 真机（桌面窗口输入仍被拒）；DSH 刷新后请用户确认。预览数据仍是旧 v1（n2 缺验收标准），红 banner 属数据非 UI bug。
 - 补充（同日）：实测运行中的 DSH（55462）host 仍是旧插件进程，`/goalnav/asset/dafeiyu/*.webm` 返回 404，若只刷新页面会再次破图；因此 5 段 webm 以 base64 data URI 内嵌进 client.js（108 KB → 1.15 MB），`<video src>` 改用 `MASCOT_SRC[mascotAnim]`，宿主资产路由保留备用。`node --test` 仍 158/158；无头预览在把资产路由指向不存在目录（全 404）时渲染结果与有路由时逐字节一致（同 hash，76513 B）。
+
+## 2026-12-25 · 大肥鱼移出节点框：浮在节点上方并留足顶部空间
+
+- 用户反馈：先指出截图里大肥鱼头顶被裁掉一截，又明确「不能放框里，放框外面，框里会盖住文字」。此前鱼以 `fishPos.y - 50` 定位、上探出 SVG viewBox（首行节点 y=MARGIN=20 时鱼顶在 -30），导致顶部被裁。
+- 做了什么：`client.js` 顶部新增 `MASCOT_W=68`、`MASCOT_H=70`、`TOP_MARGIN=MASCOT_H+6`；`layoutGraph` 首行 `y` 从 `MARGIN` 改为 `TOP_MARGIN`；鱼定位改为 `translate(fishPos.x + fishPos.w - MASCOT_W, fishPos.y - MASCOT_H - 4)`，即完全浮在节点框上方 4px、右对齐节点右缘，不进入节点框、不遮文字；`foreignObject` 尺寸改用常量。未改节点宽度/文字换行/评分标准位置，也未采纳节点内右侧工位方案（用户否决）。
+- 怎么验证：`node --check src/adapters/dsh/client.js` 通过；`node --test` → 158 tests / 158 pass / 0 fail（20.5s）；同步到独立无头 Edge 预览（560x1200，`preview-wide.html`，`--headless=old` + `--virtual-time-budget=5000`）重渲染 `preview-fish-outside.png`（79696 B），目视确认大肥鱼完整显示在顶部节点框上方、无裁切、不遮挡节点内任何文字；截图已覆盖 `docs/screenshot-sidebar.png`。
+- 说明：独立预览仍不能替代 DSH 真机，真机效果需用户在 DSH 刷新后确认。
