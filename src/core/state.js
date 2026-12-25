@@ -34,12 +34,20 @@ function countTypes(items, types) {
 
 /**
  * Routes = plan.routes merged with `route.add` events (same id ignored),
- * plus the last valid `route.select` event as the selected route.
+ * plus the last valid route decision as the selected route.
+ *
+ * Route decisions:
+ *   - route.select: plain choice; clears any pending handoff.
+ *   - handoff.request: switch requested but not reviewed yet; the active route
+ *     stays `from_route` and `selected.pending` becomes true.
+ *   - handoff: reviewed switch accepted at `entry_node` (with reusable results
+ *     covering earlier nodes of the new route).
  * Invalid events are skipped (callers that need warnings use computeState).
  */
 export function deriveRoutes(plan, events = []) {
   const routeMap = new Map((plan?.routes ?? []).map((r) => [r.id, { ...r }]));
   let selected = null;
+  let handoff = null;
   for (const raw of events) {
     const res = EventSchema.safeParse(raw);
     if (!res.success) continue;
@@ -56,6 +64,55 @@ export function deriveRoutes(plan, events = []) {
           ts: ev.ts ?? null,
           actor: ev.actor,
         };
+        handoff = null;
+      }
+    } else if (ev.type === 'handoff.request') {
+      if (routeMap.has(ev.from_route) && routeMap.has(ev.route)) {
+        const current = selected?.route === ev.from_route ? selected : null;
+        selected = {
+          route: ev.from_route,
+          branch: current?.branch ?? null,
+          entry_node: null,
+          auto: false,
+          ts: ev.ts ?? null,
+          actor: ev.actor,
+          pending: true,
+          pending_route: ev.route,
+          handoff_edge: ev.edge ?? null,
+        };
+        handoff = {
+          status: 'pending',
+          from_route: ev.from_route,
+          route: ev.route,
+          edge: ev.edge ?? null,
+          ts: ev.ts ?? null,
+          actor: ev.actor,
+        };
+      }
+    } else if (ev.type === 'handoff') {
+      if (routeMap.has(ev.route)) {
+        selected = {
+          route: ev.route,
+          branch: null,
+          entry_node: ev.entry_node,
+          auto: false,
+          ts: ev.ts ?? null,
+          actor: ev.actor,
+          from_route: ev.from_route,
+          reviewed: ev.reviewed,
+          reusable: ev.reusable,
+        };
+        handoff = {
+          status: 'accepted',
+          from_route: ev.from_route,
+          route: ev.route,
+          entry_node: ev.entry_node,
+          reviewed: ev.reviewed,
+          reusable: ev.reusable,
+          reason: ev.reason,
+          ts: ev.ts ?? null,
+          actor: ev.actor,
+        };
       }
     }
   }
@@ -63,7 +120,7 @@ export function deriveRoutes(plan, events = []) {
     const first = routeMap.values().next().value;
     selected = { route: first.id, branch: null, entry_node: null, auto: false, ts: null, actor: null, default: true };
   }
-  return { routes: [...routeMap.values()], selected };
+  return { routes: [...routeMap.values()], selected, handoff };
 }
 
 /**
@@ -249,44 +306,42 @@ export function computeState({
     }
   }
 
-  // 4b) Routes: plan routes + route.add events; last valid route.select wins.
-  const routeMap = new Map((plan?.routes ?? []).map((r) => [r.id, { ...r }]));
-  let selectedRoute = null;
+  // 4b) Routes: plan routes + route.add + route decisions (see deriveRoutes).
+  const routing = deriveRoutes(plan, events);
+  const selectedRoute = routing.selected;
+  const routes = routing.routes;
+  const routeIds = new Set((plan?.routes ?? []).map((r) => r.id));
   for (const ev of parsedEvents) {
     if (ev.type === 'route.add') {
-      if (routeMap.has(ev.route.id)) {
+      if (routeIds.has(ev.route.id)) {
         warnings.push({
           code: 'duplicate-route-id',
           path: `events.${ev._index}`,
           message: `route id "${ev.route.id}" is already defined; ignored`,
         });
       } else {
-        routeMap.set(ev.route.id, ev.route);
+        routeIds.add(ev.route.id);
       }
-    } else if (ev.type === 'route.select') {
-      if (routeMap.has(ev.route)) {
-        selectedRoute = {
-          route: ev.route,
-          branch: ev.branch ?? null,
-          entry_node: ev.entry_node ?? null,
-          auto: ev.auto === true,
-          ts: ev.ts ?? null,
-          actor: ev.actor,
-        };
-      } else {
-        warnings.push({
-          code: 'unknown-route',
-          path: `events.${ev._index}`,
-          message: `route.select references unknown route "${ev.route}"`,
-        });
-      }
+    } else if (ev.type === 'route.select' && !routeIds.has(ev.route)) {
+      warnings.push({
+        code: 'unknown-route',
+        path: `events.${ev._index}`,
+        message: `route.select references unknown route "${ev.route}"`,
+      });
+    } else if (ev.type === 'handoff.request' && (!routeIds.has(ev.from_route) || !routeIds.has(ev.route))) {
+      warnings.push({
+        code: 'unknown-route',
+        path: `events.${ev._index}`,
+        message: `handoff.request references unknown route "${routeIds.has(ev.route) ? ev.from_route : ev.route}"`,
+      });
+    } else if (ev.type === 'handoff' && (!routeIds.has(ev.from_route) || !routeIds.has(ev.route))) {
+      warnings.push({
+        code: 'unknown-route',
+        path: `events.${ev._index}`,
+        message: `handoff references unknown route "${routeIds.has(ev.route) ? ev.from_route : ev.route}"`,
+      });
     }
   }
-  if (!selectedRoute && routeMap.size > 0) {
-    const first = routeMap.values().next().value;
-    selectedRoute = { route: first.id, branch: null, entry_node: null, auto: false, ts: null, actor: null, default: true };
-  }
-  const routes = [...routeMap.values()];
 
   // 4c) Replan history, predictions and outcomes (recorded, never inferred).
   const replanHistory = [];
@@ -434,6 +489,7 @@ export function computeState({
       : null,
     routes,
     selected_route: selectedRoute,
+    handoff: routing.handoff,
     nodes,
     claims,
     observations,

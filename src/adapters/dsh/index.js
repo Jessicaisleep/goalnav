@@ -27,6 +27,7 @@ import {
   buildGraph,
   buildSummary,
   approvePlan,
+  handoffRoute,
   initProject,
   locateGoalnavProject,
   replanProject,
@@ -175,12 +176,11 @@ function buildToolDefinitions() {
     {
       name: 'goalnav_select_route',
       description:
-        'Switch the active route (solution path). After the human links a node of the current route to a node of another route, replan already selects that route and its entry_node automatically — this tool is for deliberate switching. Start work at entry_node (or the first unfinished node of the route). Defaults to git:false: no branch switching.',
+        'Switch the active route (solution path). If the current route already has work on nodes the target route does not share, a plain switch is refused (HANDOFF_REVIEW_REQUIRED): review the old route and call goalnav_handoff with entry_node, reviewed nodes, reusable results and a reason. When the human links a node of the current route to a route node during a replan, a handoff request is recorded and stays pending until goalnav_handoff is accepted. Defaults to git:false: no branch switching.',
       parameters: {
         type: 'object',
         properties: {
           route: { type: 'string', description: '目标 route id。' },
-          entry_node: { type: 'string', description: '可选，新路线的入口节点（必须是该路线的节点）。' },
           git: { type: 'boolean', description: '是否切换 git 分支（默认 false）。' },
           actor: { enum: ['agent', 'human', 'system'], description: '默认 agent。' },
           root: ROOT_PROP,
@@ -204,6 +204,62 @@ function buildToolDefinitions() {
           route: result.route,
           branch: result.branch,
           git: result.git,
+          pending: result.pending === true,
+          handoff: result.handoff ?? null,
+          summary: buildSummary({ root, window: 2 }),
+        };
+      }),
+    },
+    {
+      name: 'goalnav_handoff',
+      description:
+        'Reviewed switch from the active route to another route at entry_node. First inspect the old route\'s results (reviewed = old-route node ids). The new route may resume at entry_node only if every earlier node of the new route is either done or explicitly covered by a reusable result {from_node, note, covers:[nodeId]} taken from the old route (reusable.from_node is an old-route node). reason is required. This resolves a pending handoff request (human linked the routes during a replan) or a HANDOFF_REVIEW_REQUIRED error. Returns the active route, the recorded handoff and the new next nodes.',
+      parameters: {
+        type: 'object',
+        properties: {
+          route: { type: 'string', description: '目标 route id。' },
+          entry_node: { type: 'string', description: '新路线的入口节点：从该节点开始执行新路线，之前的节点必须有已完成或可复用的进度。' },
+          reviewed: { type: 'array', items: { type: 'string' }, description: '审查过的旧路线节点 id（至少一个）。' },
+          reusable: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                from_node: { type: 'string' },
+                note: { type: 'string' },
+                covers: { type: 'array', items: { type: 'string' } },
+              },
+              required: ['from_node', 'note', 'covers'],
+            },
+            description: '旧路线中可复用的成果：from_node 旧路线节点，note 说明，covers 被覆盖的新路线入口前节点。',
+          },
+          reason: { type: 'string', description: '必填：审查了什么、为什么这样切换。' },
+          from_route: { type: 'string', description: '可选：离开的旧路线 id（默认当前活动路线；有待审批请求时必须是请求里的 from_route）。' },
+          root: ROOT_PROP,
+        },
+        required: ['route', 'entry_node', 'reviewed', 'reason'],
+      },
+      output: OUTPUT,
+      execute: guard(async (args, exec) => {
+        const root = rootOf(args, exec);
+        const result = handoffRoute({
+          root,
+          cwd: exec.cwd ?? process.cwd(),
+          route: args.route,
+          entry_node: args.entry_node,
+          from_route: args.from_route,
+          reviewed: args.reviewed ?? [],
+          reusable: args.reusable ?? [],
+          reason: args.reason,
+          actor: 'agent',
+        });
+        return {
+          ok: true,
+          root,
+          handoff: result.handoff,
+          route: result.route,
+          from_route: result.from_route,
+          next: result.next,
           summary: buildSummary({ root, window: 2 }),
         };
       }),
@@ -389,7 +445,13 @@ function buildToolDefinitions() {
         const summary = buildSummary({ root, window: 2 });
         const next = summary.next.slice(0, Math.max(1, Math.min(20, Number(args.limit) || 3)));
         let hint = '按 next 顺序推进；每个节点完成后用 goalnav_claim 附证据提交。';
-        if (summary.progress.percent >= 100) {
+        if (summary.handoff?.status === 'pending') {
+          hint =
+            `换路线请求待审批（${summary.handoff.from_route} -> ${summary.handoff.route}）：先审查旧路线的结果，` +
+            '再调用 goalnav_handoff（entry_node / reviewed / reusable / reason）确认；确认前只能推进当前路线里已开始的节点。';
+        } else if (summary.plan_approved?.version !== summary.plan?.version) {
+          hint = '最新计划版本尚未获人工批准：先请用户批准（goalnav approve / goalnav_approve），批准后才能 claim 与 accept。';
+        } else if (summary.progress.percent >= 100) {
           hint = '所有必需 criteria 已覆盖：可以用 `goalnav verify --strict` 复核并把 view/report 交给用户。';
         }
         return { ok: true, root, next, hint, progress: summary.progress, direction: summary.direction };
@@ -584,7 +646,7 @@ async function handlePlanRequest(request, response) {
       });
     } catch (error) {
       const code = error instanceof SessionError ? error.code : 'ERROR';
-      const status = code === 'VALIDATION' || code === 'USAGE' ? 400 : code === 'NOT_INITIALIZED' ? 404 : 500;
+      const status = code === 'VALIDATION' || code === 'USAGE' ? 400 : code === 'HANDOFF_REVIEW_REQUIRED' ? 409 : code === 'NOT_INITIALIZED' ? 404 : 500;
       sendJson(response, status, errorPayload(error, root));
     }
     return;
@@ -663,7 +725,7 @@ async function handleDecisionRequest(request, response, kind) {
     sendJson(response, 200, { ok: true, initialized: true, ...graph, decision });
   } catch (error) {
     const code = error instanceof SessionError ? error.code : 'ERROR';
-    const status = code === 'VALIDATION' || code === 'USAGE' ? 400 : code === 'NOT_INITIALIZED' ? 404 : 500;
+    const status = code === 'VALIDATION' || code === 'USAGE' ? 400 : code === 'HANDOFF_REVIEW_REQUIRED' ? 409 : code === 'NOT_INITIALIZED' ? 404 : 500;
     sendJson(response, status, errorPayload(error, root));
   }
 }
@@ -711,7 +773,7 @@ async function handleRouteRequest(request, response) {
     sendJson(response, 200, { ok: true, initialized: true, ...graph, route: res.route, decision: { route: res.route.id } });
   } catch (error) {
     const code = error instanceof SessionError ? error.code : 'ERROR';
-    const status = code === 'VALIDATION' || code === 'USAGE' ? 400 : code === 'NOT_INITIALIZED' ? 404 : 500;
+    const status = code === 'VALIDATION' || code === 'USAGE' ? 400 : code === 'HANDOFF_REVIEW_REQUIRED' ? 409 : code === 'NOT_INITIALIZED' ? 404 : 500;
     sendJson(response, status, errorPayload(error, root));
   }
 }

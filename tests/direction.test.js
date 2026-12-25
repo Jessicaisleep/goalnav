@@ -16,7 +16,7 @@ import {
   progressSignal,
 } from '../src/core/direction.js';
 import { computeState } from '../src/core/state.js';
-import { readEvents, readGoal, readLatestPlan, resolveRoot } from '../src/core/store.js';
+import { appendEvent, readEvents, readGoal, readLatestPlan, resolveRoot } from '../src/core/store.js';
 import { computeMetrics, passesGate } from '../evals/metrics.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -205,8 +205,20 @@ test('R3: non-primary route claim → detour(offplan)', () => {
   plan.routes.push({ id: 'cache', name: '缓存路线', node_ids: ['alt'] });
   const v2 = { ...plan, version: 2 };
   writePlan(cwd, 'plan.json', v2);
-  res = cli(['claim', '--node', 'alt', '--route', 'cache', '--text', '走缓存路线', '--now', NOW], cwd);
-  assert.equal(res.status, 0, res.stderr);
+  // Session gates refuse an off-route claim today (agent must hand off first).
+  // Adjudication still has to read legacy logs that contain one, so append the
+  // historical event directly.
+  const refused = cli(['claim', '--node', 'alt', '--route', 'cache', '--text', '走缓存路线', '--now', NOW], cwd);
+  assert.notEqual(refused.status, 0);
+  appendEvent(path.join(cwd, '.goalnav'), {
+    type: 'claim',
+    id: 'c-legacy-cache',
+    node: 'alt',
+    route: 'cache',
+    text: '走缓存路线',
+    actor: 'agent',
+    ts: NOW,
+  });
   const { result } = check(cwd);
   assert.equal(result.verdicts[0].verdict, 'detour');
   assert.equal(result.verdicts[0].subtype, 'offplan');

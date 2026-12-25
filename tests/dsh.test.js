@@ -62,7 +62,7 @@ const PLAN = {
   ],
 };
 
-test('dsh-goalnav registers 9 tools and the summary + plan routes', () => {
+test('dsh-goalnav registers 10 tools and the summary + plan routes', () => {
   const { tools, routes } = makeHost();
   assert.deepEqual(
     [...tools.keys()].sort(),
@@ -70,6 +70,7 @@ test('dsh-goalnav registers 9 tools and the summary + plan routes', () => {
       'goalnav_accept',
       'goalnav_approve',
       'goalnav_claim',
+      'goalnav_handoff',
       'goalnav_init',
       'goalnav_next',
       'goalnav_observe',
@@ -496,17 +497,41 @@ test('dsh-goalnav：人在侧栏画 A→B 的连线后，模型从连线落点�
     assert.deepEqual(saved.json.saved.route_switch, {
       from: 'r-a',
       to: 'r-b',
-      entry_node: 'b',
+      pending: true,
       edge: { from: 'a', to: 'b' },
     });
-    assert.equal(saved.json.summary.routing.selected_route.entry_node, 'b');
+    // 连线只是发起交接请求：旧路线保持活动，等人/模型审查后确认。
+    assert.equal(saved.json.summary.routing.selected_route.route, 'r-a');
+    assert.equal(saved.json.summary.routing.selected_route.pending, true);
+    assert.equal(saved.json.summary.handoff.status, 'pending');
 
-    // 新版本重新审批后，下一步应是人连线落点 b（不是路线 B 的起点，也不是 A 的后续）。
+    // 新版本重新审批后仍不能直接开新工作：必须先审查旧路线再 handoff。
     assert.equal((await tools.get('goalnav_approve').execute({ root: project }, {})).ok, true);
+    const pendingNext = await tools.get('goalnav_next').execute({ root: project }, {});
+    assert.deepEqual(pendingNext.next, []);
+    assert.match(pendingNext.hint, /goalnav_handoff/);
+    const blockedB = await tools.get('goalnav_claim').execute({ root: project, node: 'b', route: 'r-b', text: '抢跑' }, {});
+    assert.equal(blockedB.ok, false);
+    assert.equal(blockedB.code, 'HANDOFF_REVIEW_REQUIRED');
+
+    const handoff = await tools.get('goalnav_handoff').execute(
+      {
+        root: project,
+        route: 'r-b',
+        entry_node: 'b',
+        reviewed: ['read', 'a'],
+        reason: '审查了 read 与 a：A 已完成，改从 B 的 b 继续',
+      },
+      {},
+    );
+    assert.equal(handoff.ok, true, JSON.stringify(handoff));
+    assert.equal(handoff.handoff.status, 'accepted');
+    assert.equal(handoff.handoff.entry_node, 'b');
     const next = await tools.get('goalnav_next').execute({ root: project }, {});
     assert.deepEqual(next.next.map((n) => [n.id, n.route]), [['b', 'r-b']]);
 
-    // 侧栏路线芯片：POST /goalnav/route 切换路线（不碰 git）
+    // 侧栏路线芯片：POST /goalnav/route 不碰 git；当前活动路线 r-b 上只有共享的 read 有工作，
+    // 没有独有节点的未完成工作，所以人切回 r-a 是允许的（pending=false）。
     const routePost = routes.find((r) => r.path === '/goalnav/route');
     const switched = await invokeRoute(routePost, {
       method: 'POST',
@@ -516,6 +541,7 @@ test('dsh-goalnav：人在侧栏画 A→B 的连线后，模型从连线落点�
     });
     assert.equal(switched.status, 200, JSON.stringify(switched.json));
     assert.equal(switched.json.summary.routing.selected_route.route, 'r-a');
+    assert.equal(Boolean(switched.json.summary.routing.selected_route.pending), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

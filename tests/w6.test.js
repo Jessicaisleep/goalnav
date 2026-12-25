@@ -13,7 +13,7 @@ import {
 import { computeState, deriveRoutes } from '../src/core/state.js';
 import { computeCalibration } from '../src/core/calibration.js';
 import { diffPlans, formatDiffText } from '../src/core/replan.js';
-import { readEvents, readGoal, readLatestPlan } from '../src/core/store.js';
+import { appendEvent, readEvents, readGoal, readLatestPlan } from '../src/core/store.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const CLI = path.join(ROOT, 'src', 'cli.js');
@@ -393,8 +393,12 @@ test('direct adjudicate: unreachable route gives route-level attribution and sug
   writeFileSync(file, JSON.stringify(plan), 'utf8');
   assert.equal(cli(['plan', 'import', file], cwd).status, 0);
   assert.equal(cli(['approve', '--now', NOW], cwd).status, 0);
-  const claim = cli(['claim', '--node', 'dead', '--text', '探索', '--now', NOW], cwd);
-  assert.equal(claim.status, 0, claim.stderr);
+  // A node outside every route cannot be claimed through the session any more
+  // (it must be linked into a route first). Adjudication still reads legacy
+  // logs, so append the historical claim directly.
+  const refused = cli(['claim', '--node', 'dead', '--text', '探索', '--now', NOW], cwd);
+  assert.notEqual(refused.status, 0);
+  appendEvent(nav, { type: 'claim', id: 'c-legacy-dead', node: 'dead', text: '探索', actor: 'agent', ts: NOW });
   const res = adjudicate({ root: nav, cwd, now: NOW });
   const v = res.verdicts[0];
   assert.equal(v.subtype, 'route_infeasible');

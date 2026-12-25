@@ -61,8 +61,8 @@ pnpm run eval                               # 重建后的种子集评测，过�
 
 ### MCP 配置
 
-**MCP server（stdio）**：`goalnav mcp`（或 `npx -y goalnav mcp`）暴露 13 个工具：
-`goalnav_init` / `goalnav_submit_plan` / `goalnav_replan` / `goalnav_claim` / `goalnav_observe` / `goalnav_predict` / `goalnav_outcome` / `goalnav_calibrate` / `goalnav_status` / `goalnav_next` / `goalnav_approve` / `goalnav_accept` / `goalnav_select_route`。
+**MCP server（stdio）**：`goalnav mcp`（或 `npx -y goalnav mcp`）暴露 14 个工具：
+`goalnav_init` / `goalnav_submit_plan` / `goalnav_replan` / `goalnav_claim` / `goalnav_observe` / `goalnav_predict` / `goalnav_outcome` / `goalnav_calibrate` / `goalnav_status` / `goalnav_next` / `goalnav_approve` / `goalnav_accept` / `goalnav_select_route` / `goalnav_handoff`。
 每个工具都接受可选 `root`（缺省为 server cwd 或 `GOALNAV_ROOT`）。
 
 ```json
@@ -79,13 +79,13 @@ pnpm run eval                               # 重建后的种子集评测，过�
 ### DSH 安装
 
 - 插件源码在 [src/adapters/dsh](src/adapters/dsh/)（`dsh-goalnav`）；在 DSH 的 Plugins → Add plugin 面板以本地目录方式安装，选 `src/adapters/dsh`；或在开发 checkout 中把该目录作为本地 bundle 加载。
-- 插件注册 9 个核心 Agent 工具（`init/submit_plan/claim/observe/status/next/approve/accept/select_route`），设置页 `GoalNav` 区块 5s 轮询 `/goalnav/summary`，**右侧栏标签页「GoalNav」**是完整的拓扑编辑器（点击节点/边选中；底部检查器改标题、类型、标准；＋节点/＋连线/拖动 ⇄ 翻转边/删除；每次改动走 `POST /goalnav/plan`）。拓扑上显示**团队成员徽章**（按 `member` 区分，如子智能体名）与**大肥鱼**：每个活跃节点一条鱼，**名字框取子智能体的任务短名**（查 DSH `subagentCatalog`，非子智能体不显示名字框）；**点鱼打开对应子智能体会话**（`uiWorkspace.openSession`）；子会话异常中断（inactive 且 `lastTurnCompleted !== true`）时名字框红描边并在名字下方红字提示；会话 id 随 claim/accept/observe 以 `member_session` 记录。头部显示**路线芯片**（点击走 `POST /goalnav/route`），选中路线带「从 X 续跑」提示。审批横幅未就绪时给出阻断原因与「定位」按钮，并提供「去修正」直达缺标准的节点；已就绪时直接「批准并开工」；横幅可点 ✕ 收起（顶部仍显示待审批标签），换版本/改阻断项后会重新出现。路由/预测/导出等完整能力走 CLI 或 MCP 的 13 工具。侧栏视觉采用 shadcn/ui 语义 token（映射 DSH 主题变量）+ Lucide 内联图标；大肥鱼按状态播放 5 段透明 webm（待命 / 干活 / 完成 / 受阻 / 思考）；5 段视频以 data URI 内嵌在 client.js（约 1.1 MB，不依赖宿主资产路由，旧宿主进程也能显示），同源 `/goalnav/asset/dafeiyu/<state>.webm` 路由仍保留（素材署名见 [assets/NOTICE.md](src/adapters/dsh/assets/NOTICE.md)）；预览截图 [docs/screenshot-sidebar.png](docs/screenshot-sidebar.png)。
+- 插件注册 10 个核心 Agent 工具（`init/submit_plan/claim/observe/status/next/approve/accept/select_route/handoff`），设置页 `GoalNav` 区块 5s 轮询 `/goalnav/summary`，**右侧栏标签页「GoalNav」**是完整的拓扑编辑器（点击节点/边选中；底部检查器改标题、类型、标准；＋节点/＋连线/拖动 ⇄ 翻转边/删除；每次改动走 `POST /goalnav/plan`）。拓扑上显示**团队成员徽章**（按 `member` 区分，如子智能体名）与**大肥鱼**：每个活跃节点一条鱼，**名字框取子智能体的任务短名**（查 DSH `subagentCatalog`，非子智能体不显示名字框）；**点鱼打开对应子智能体会话**（`uiWorkspace.openSession`）；子会话异常中断（inactive 且 `lastTurnCompleted !== true`）时名字框红描边并在名字下方红字提示；会话 id 随 claim/accept/observe 以 `member_session` 记录。头部显示**路线芯片**（点击走 `POST /goalnav/route`），选中路线带「从 X 续跑」提示。审批横幅未就绪时给出阻断原因与「定位」按钮，并提供「去修正」直达缺标准的节点；已就绪时直接「批准并开工」；横幅可点 ✕ 收起（顶部仍显示待审批标签），换版本/改阻断项后会重新出现。路由/预测/导出等完整能力走 CLI 或 MCP 的 14 工具。侧栏视觉采用 shadcn/ui 语义 token（映射 DSH 主题变量）+ Lucide 内联图标；大肥鱼按状态播放 5 段透明 webm（待命 / 干活 / 完成 / 受阻 / 思考）；5 段视频以 data URI 内嵌在 client.js（约 1.1 MB，不依赖宿主资产路由，旧宿主进程也能显示），同源 `/goalnav/asset/dafeiyu/<state>.webm` 路由仍保留（素材署名见 [assets/NOTICE.md](src/adapters/dsh/assets/NOTICE.md)）；预览截图 [docs/screenshot-sidebar.png](docs/screenshot-sidebar.png)。
 - 需要 `engines.dsh` 兼容（`>=0.2.1-rc.1 <0.4.0-0`）；不兼容时请升级 DSH 或改用 MCP。
 
 ### Claude Code / 其他宿主
 
 - **Claude Code**：模板见 [src/adapters/claude-code/README.md](src/adapters/claude-code/README.md)（`.mcp.json` + `hooks.json` 的 SessionStart 注入 `goalnav hook context`）+ [docs/AGENTS.snippet.md](docs/AGENTS.snippet.md)。
-- **DeepSeek Harness**：本地插件薄壳 [src/adapters/dsh](src/adapters/dsh/)（`dsh-goalnav`）：9 个 Agent 工具 + 设置页面板 + 右侧栏 GoalNav 拓扑编辑器（`sidebarRightTabs` + `slots`）。以本地目录方式安装（Plugins → Add plugin 选 `src/adapters/dsh`，或在 DSH 开发 profile 里 `link:` 该目录）。
+- **DeepSeek Harness**：本地插件薄壳 [src/adapters/dsh](src/adapters/dsh/)（`dsh-goalnav`）：10 个 Agent 工具 + 设置页面板 + 右侧栏 GoalNav 拓扑编辑器（`sidebarRightTabs` + `slots`）。以本地目录方式安装（Plugins → Add plugin 选 `src/adapters/dsh`，或在 DSH 开发 profile 里 `link:` 该目录）。
 - **触发式上下文**：`goalnav hook context [--root <dir>]` 打印当前目标/进度/下一步/方向判定，供 SessionStart hook 注入；未初始化时静默退出 0。
 
 **Dogfood**：5 次真实 MCP 运行记录见 [docs/dogfood.md](docs/dogfood.md)（4 真实任务 + 1 受控偏航，advance ×4 + detour→advance ×1）；与 Overture 的同任务对照见 [docs/comparison-overture.md](docs/comparison-overture.md)。
@@ -99,7 +99,8 @@ pnpm run eval                               # 重建后的种子集评测，过�
 | `plan route --out <file>` / `--file <routes.json>` / `--llm <endpoint>` | 产出 2–3 条候选路线骨架并填卡片模板；校验并登记宿主 agent 写的路线（`route.add`，不改计划版本）；可选 OpenAI 兼容端点代拟 |
 | `route add --file <route.json>` 或 `--id --name --nodes n1,n2 --card <json>` | 追加一条带完整卡片的候选路线（`route.add`） |
 | `route list [--json]` | 列出全部候选路线、卡片与当前选中路线（未选时默认第一条） |
-| `route select <routeId> [--actor <a>] [--skip-git]` | 选路（`route.select`）；在 git 仓库里自动 `git checkout -b goalnav/<goal>/<route>`，有未提交改动先做 WIP 提交；`.goalnav` 被 git 跟踪时拒绝 |
+| `route select <routeId> [--actor <a>] [--skip-git]` | 选路（`route.select`）；在 git 仓库里自动 `git checkout -b goalnav/<goal>/<route>`，有未提交改动先做 WIP 提交；`.goalnav` 被 git 跟踪时拒绝。已开工后不能直接切换：agent 调用被 `HANDOFF_REVIEW_REQUIRED` 拒绝；人调用只登记待审批的 `handoff.request` |
+| `handoff --route <routeId> --entry-node <node> --reviewed <id,...> --reason <text> [--reusable <json>] [--from-route <id>]` | 审查旧路线后的路线交接（`handoff` 事件）：`reviewed` 列出已检查的旧路线节点，`reusable` 声明可复用成果及 `covers`（新路线入口之前的节点）；成功后 `next` 从 `entry_node` 起按新路线续跑；入口之前节点未被完成或复用覆盖会拒绝 |
 | `claim --node <id> --text <text> [--evidence <json> …] [--route <id>] [--actor agent\|human] [--member <name>] [--id <id>]` | 追加一条进度声明，证据可多选；需当前计划已批准（否则退出 2 APPROVAL_REQUIRED） |
 | `observe [--node <id>] [--kind <kind>] --summary <text> [--data <json>] [--actor <a>] [--member <name>] [--id <id>]` | 追加一条观察（`observation`）；无/未知节点进 off-plan；只让节点 active |
 | `accept --node <id> [--criterion <id>] --pass\|--fail [--cmd <check>] [--note <why>] [--evidence <json> …] [--actor <a>] [--member <name>]` | 记录阶段验收结果（`acceptance`）；`--fail` 把节点置 failed 并返回从节点沿拓扑倒查的根因链与重验路径 |
@@ -160,9 +161,9 @@ B1（字符三元组余弦，阈值 0.2）precision 20%、recall 60%、误停 72
 1. `goalnav plan route --out routes.json`：为当前计划枚举 2–3 条 start→goal 候选骨架（`card: null`）并写卡片字段模板。
 2. 由宿主 agent 填写每条的 `card`：`expected_evidence`、`cost.{steps,tokens,time}.{min,max}`、`risk`、`reversibility`（easy/moderate/hard）、`falsification`、`validation`。
 3. `goalnav plan route --file routes.json`：要求 2–3 条、卡片完整、节点存在且首尾可达 start/goal，校验通过后逐条写 `route.add` 事件（计划版本不变；旧计划里的无卡片路线按 legacy 兼容）。
-4. `goalnav route select <id> [--entry-node <node>]`：写 `route.select` 并（在 git 仓库中；`--skip-git` / MCP `git:false` 可关）切到 `goalnav/<goalId>/<routeId>` 分支；工作区不干净先做 WIP 提交保留全部改动；`.goalnav` 必须未被 git 跟踪（否则拒绝并提示 `git rm -r --cached .goalnav`）。`--entry-node` 指定从该路线上的某个节点续跑（带事件字段 `entry_node`）。
+4. `goalnav route select <id>`：写 `route.select` 并（在 git 仓库中；`--skip-git` / MCP `git:false` 可关）切到 `goalnav/<goalId>/<routeId>` 分支；工作区不干净先做 WIP 提交保留全部改动；`.goalnav` 必须未被 git 跟踪（否则拒绝并提示 `git rm -r --cached .goalnav`）。路线一旦开始工作，切换需要交接：agent 调 `route select` 会被 `HANDOFF_REVIEW_REQUIRED` 拒绝；人调 `route select` 只登记 `handoff.request`（待审批），旧路线保持活动。
 5. 路线选择是事件流的一部分：`state.selected_route` 派生、视图高亮当前路线、`check` 的 R3 按选中（或默认第一条）路线判偏离。
-6. **人工连线交接**：在 DSH 侧栏把当前路线 A 的一个节点连到路线 B 的节点 `b` 并保存（`POST /goalnav/plan`）→ `detectRouteHandoff` 判定为路线切换，`saved.route_switch = {from, to, entry_node, edge}`，自动 `route.select`（`auto:true`，`entry_node: b`）；`next` 跳过 B 的入口之前节点，直接从 `b` 续跑；若 A 的节点还在执行中，先把它作为阻塞项做完再到 `b`。等价 CLI/MCP：`goalnav route select r-b --entry-node b` / `goalnav_select_route`。
+6. **人工连线交接**：在 DSH 侧栏把当前路线 A 的一个节点连到路线 B 的节点 `b` 并保存（`POST /goalnav/plan`）→ `detectRouteHandoff` 判定为路线切换请求，`saved.route_switch = {from, to, pending: true, edge}`，写 `handoff.request`：**旧路线保持活动，B 不会自动开始**。之后由人/模型先审查旧路线成果，再执行 `goalnav handoff --route r-b --entry-node <节点> --reviewed <旧路线节点> --reason "<为什么从这继续>" [--reusable '[{"from_node":"a","note":"...","covers":["b0"]}]']`（MCP/DSH `goalnav_handoff`）：确认后 `next` 从 `entry_node` 起按 B 续跑（不是重走 B 起点、也不是继续 A 后续）；入口之前的 B 节点必须已完成或被旧路线成果覆盖，否则拒绝——入口因此可能选 B 起点，也可能选中间节点。交接确认前，`next` 只允许推进旧路线里已开始的节点。有路线时必须择一执行：非当前路线节点的 `claim`/`accept` 被拒绝（`ROUTE_NOT_ACTIVE` / `ROUTE_MISMATCH`）。
 
 ### 可达性、归因与校准（W6）
 

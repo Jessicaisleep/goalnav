@@ -42,6 +42,7 @@ import {
   approvePlan,
   buildSummary,
   calibrate,
+  handoffRoute,
   listRoutes,
   planDiff,
   projectRoot,
@@ -72,6 +73,7 @@ Commands:
   init      Initialize .goalnav/ from a goal charter
   plan      Validate, import or generate routes (plan validate | plan import | plan route)
   route     Manage candidate routes (route add | route list | route select)
+  handoff   Review the old route and switch routes at an entry node (--route --entry-node --reviewed --reason)
   claim     Append a progress claim bound to evidence
   accept    Record a stage acceptance check (--node --criterion --pass|--fail)
   observe   Append an observation event (off-plan when node is missing/unknown)
@@ -508,7 +510,7 @@ function cmdRoute(argv) {
     const routeId = rest[0] ?? values.id;
     if (!routeId || rest.length > 1) {
       throw new CliError(
-        'usage: goalnav route select <routeId> [--entry-node <id>] [--actor human] [--skip-git]',
+        'usage: goalnav route select <routeId> [--actor human] [--skip-git]  (reviewed cross-route switch: goalnav handoff)',
         EXIT.USAGE,
       );
     }
@@ -527,6 +529,13 @@ function cmdRoute(argv) {
       throw asCliError(err);
     }
     process.stdout.write(`selected route "${routeId}" (${result.route.name})\n`);
+    if (result.pending) {
+      process.stdout.write(
+        `handoff requested: ${result.handoff?.from_route} -> ${result.handoff?.route} (pending review; the active route is unchanged)\n` +
+          `next: review the old route, then run: goalnav handoff --route ${result.handoff?.route} --entry-node <id> --reviewed <old nodes> --reason "<why>"\n`,
+      );
+      return EXIT.OK;
+    }
     if (result.git?.repo) {
       if (result.git.switched) {
         process.stdout.write(
@@ -543,6 +552,57 @@ function cmdRoute(argv) {
   }
 
   throw new CliError('usage: goalnav route <add|list|select> ...', EXIT.USAGE);
+}
+
+// -------------------------------------------------------------- handoff -----
+
+function cmdHandoff(argv) {
+  const parsed = parse(argv, {
+    route: { type: 'string' },
+    'entry-node': { type: 'string' },
+    'from-route': { type: 'string' },
+    reviewed: { type: 'string' },
+    reusable: { type: 'string' },
+    reason: { type: 'string' },
+    actor: { type: 'string' },
+    now: { type: 'string' },
+    json: { type: 'boolean' },
+  });
+  const values = parsed.values;
+  if (!values.route || !values['entry-node'] || !values.reviewed || !values.reason) {
+    throw new CliError(
+      'usage: goalnav handoff --route <id> --entry-node <node> --reviewed <old-node,...> --reason "<why>" [--reusable \'[{"from_node":"a","note":"...","covers":["b"]}]\'] [--from-route <id>] [--json]',
+      EXIT.USAGE,
+    );
+  }
+  const reviewed = values.reviewed.split(',').map((s) => s.trim()).filter(Boolean);
+  const reusable = values.reusable !== undefined ? parseJsonOption(values.reusable, 'reusable') : [];
+  let result;
+  try {
+    result = handoffRoute({
+      cwd: process.cwd(),
+      route: values.route,
+      entry_node: values['entry-node'],
+      from_route: values['from-route'],
+      reviewed,
+      reusable,
+      reason: values.reason,
+      actor: values.actor ?? 'agent',
+      now: values.now,
+    });
+  } catch (err) {
+    throw asCliError(err);
+  }
+  if (values.json) {
+    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    return EXIT.OK;
+  }
+  process.stdout.write(
+    `handoff recorded: route "${result.handoff.from_route}" -> "${result.handoff.route}" at "${result.handoff.entry_node}" ` +
+      `(reviewed: ${result.handoff.reviewed.join(', ')}; reusable: ${result.handoff.reusable.length})\n`,
+  );
+  if (result.next.length > 0) process.stdout.write(`next: ${result.next.map((n) => n.id).join(', ')}\n`);
+  return EXIT.OK;
 }
 
 function planValidate(rest, values) {
@@ -1264,6 +1324,15 @@ function cmdReplan(argv) {
       `replan recorded: plan v${result.plan.version} imported (previous v${result.previous_version}); ${result.state.progress.covered}/${result.state.progress.required} required criteria covered (${result.state.progress.percent}%).`,
     );
     if (parsed.values.reason) lines.push(`reason: ${parsed.values.reason}`);
+    if (result.route_switch) {
+      lines.push(
+        `handoff requested: ${result.route_switch.from} -> ${result.route_switch.to} (pending review; ` +
+          `run: goalnav handoff --route ${result.route_switch.to} --entry-node <id> --reviewed <old nodes> --reason "<why>")`,
+      );
+    }
+    if (result.handoff_cancelled) {
+      lines.push(`pending handoff cancelled (its edge was removed): ${result.handoff_cancelled.from} -> ${result.handoff_cancelled.to}`);
+    }
     process.stdout.write(`${lines.join('\n')}\n`);
   }
   return EXIT.OK;
@@ -1480,6 +1549,7 @@ const COMMANDS = {
   serve: cmdServe,
   check: cmdCheck,
   replan: cmdReplan,
+  handoff: cmdHandoff,
   diff: cmdDiff,
   predict: cmdPredict,
   outcome: cmdOutcome,

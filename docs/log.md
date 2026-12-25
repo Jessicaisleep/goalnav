@@ -387,6 +387,7 @@
 - 说明：真机 DSH 侧栏需用户 Ctrl+R 刷新后确认（本会话桌面输入仍被拒 HOST_INPUT_DENIED）。README 已同步。
 
 ## 2026-12-26 · 桌宠名字/点击子会话/异常提示 + 多路线切换交接（用户 m06627）
+> 注：本节记录的「replan 自动 route.select（auto:true）」「route select --entry-node」「DSH 9 工具 / MCP 13 工具」等已被当日 m07698 的交接语义取代（见文末最新一节）：跨路线连线只登记待审批的 `handoff.request`，由 `goalnav_handoff` 审查后从选定入口续跑。
 
 - 用户要求：① 大肥鱼名字框用子智能体任务短名或成员名，点鱼打开对应子智能体会话，非子智能体不出名字框；会话异常中断时名字下红字提示并在名字框红描边。② 如实汇报上次数学题是否真的开了多分支、哪条路线成功。③ 人在拓扑上画 A 节点 a → B 节点 b 后，模型要正确切方法，不是沿着 A 无用作废；说明从哪继续、位置对不对。
 - 做了什么：`src/core/session.js` `computeNext` 重写路线分支：从 `entry_node` 起第一个未完成节点 `target`，其前置只认“已 done 或在 entry 之前”的节点；若有未满足且自身前置都已满足的阻塞节点（在路线内），先返回这些阻塞节点做完再到 `target`，避免 entry 被旧路线活跃节点卡死，也避免重做 B 的入口之前节点。`replanProject` 用 `detectRouteHandoff` 识别 `a→b` 新边（a 在当前路线且 done/active，b 在另一路线）→ `route_switch` 并自动 `route.select`（`auto:true`、`entry_node:b`）。
@@ -396,3 +397,20 @@
 - 真实记录（math-01，`E:\DSHWORK\Agent导航仪\解题实测\math-01\.goalnav`，2026-12-25T15:56:47Z–15:57:52Z）：有 7 节点 8 边 3 路线（r-a/r-b/r-c），但全部 claim 为同一主智能体（`no-member no-session`），依次 claim 了 n-a(r-a)、n-b(r-b)、n-c(r-c)，**没有 `route.select`、没有 `replan`**——三条路线都走了，不是“择一成功”，无法从记录判定哪条失败；也没有截图能证明当时侧栏显示过多分支。
 - 怎么验证：`node --test` → **163 tests / 163 pass / 0 fail**；`node scripts/smoke.mjs` → **11/11**；`node evals/run.mjs --check` → precision 1 / recall 1 / falseStopRate 0，gate PASS；`node --check src/adapters/dsh/client.js` 通过。
 - 说明：真机 DSH 侧栏桌面输入仍被拒（HOST_INPUT_DENIED），视觉未真机复验；用户刷新页面后确认。README 同步（DSH 9 工具 / MCP 13 工具 / 路线芯片与交接）。
+
+## 2026-12-26 · 多路线择一执行 + 人工连线交接审查语义（用户 m07698）
+
+- 用户要求：① 人画 A→B 连线要按「解法 A 做到一半跳解法 B」理解：先审查 A 的成果（中间数字 / 已完成证明能否复用），再根据实际情况选从 B 起点还是中间节点开始；② 计划有 3 条路线，不应三条全走完，应择一执行——缺路线门禁是设计缺陷，修掉并复测；如实汇报旧 math-01 的真相。
+- 旧 math-01 真相：7 节点 / 8 边 / 3 路线（r-a、r-b、r-c），日志里没有 `route.select`、没有 `replan`、没有 `handoff`，同一主智能体依次 claim 了 n-a(r-a)、n-b(r-b)、n-c(r-c)——三条路线全部走完。原因是旧 `appendClaim` 只校验节点存在、无活动路线门禁，`computeNext` 也无路线过滤；目标里又写了「至少 3 种独立解法」，但框架本身没有阻止并行 claim 多路线。
+- 修复（`src/core/session.js`、`state.js`、`event.js`、`adapters/dsh/index.js`、`adapters/mcp/server.js`、`cli.js`）：
+  - 路线门禁：计划定义了 routes 时，`claim` / `accept` 只能针对当前活动路线节点；跨路线报 `ROUTE_NOT_ACTIVE`（节点不在活动路线）/ `ROUTE_MISMATCH`（claim 自带的 route 与活动路线不符）；待审批交接期间，未开工节点不可 claim（`HANDOFF_REVIEW_REQUIRED`），旧路线已开工节点可完成，验收检查照常。`computeNext` 只沿活动路线从 `entry_node` 起走，返回第一个未完成节点（其前置只认已 done 或位于 entry 之前的节点；若有本身前置已满足但会阻塞 target 的路线内节点，先返回它们），不再列出其他路线节点。
+  - 交接语义：`replan` 识别到跨路线连线（`detectRouteHandoff`：from 在当前活动路线且 done/active，to 在另一路线）时只写 `handoff.request`，形成 pending `route_switch`（`{from, to, pending:true, edge}`），**不再自动 `route.select`**；旧路线保持活动。`goalnav handoff --route <r-b> --entry-node <id> --reviewed n-read,n-a --reason "<审查结论>" [--reusable '[{"from_node":"n-a","note":"...","covers":["n-b0","n-b1"]}]']`（CLI / MCP `goalnav_handoff` / DSH `goalnav_handoff`）校验入口之前的 r-b 节点已完成或被 reusable 覆盖，通过后才写 `handoff` 事件、切换活动路线并从 entry_node 续跑；入口可为人画边的目标、B 起点或中间节点，由审查者决定。人手动 `route select` 时若当前路线尚未开工直接切换；已开工只登记 pending request。
+  - DSH：Agent 工具 10 个（新增 `goalnav_handoff`，`goalnav_select_route` 仍供人手动切路）；claim / accept / observe 带 `member_session`；`POST /goalnav/plan` 返回 `saved.route_switch`；MCP 14 个工具（新增 `goalnav_handoff`）；路由/交接都走共享 `src/core/session.js`。
+- 真机复测 math-02（`E:\DSHWORK\Agent导航仪\解题实测\math-02`，子智能体 math-solver-1 + 父会话充当「人」）：
+  1. 阶段一（r-a）：`n-read`、`n-a` 两次 claim 成功（`c-001` analysis.md、`c-002` solution-A.md），未碰 n-b* / n-c / n-verify。
+  2. 人画连线：`plan-v2.json` 加边 `n-a → n-b1`，`replan --actor human` → diff edges added；状态 pending（from r-a → r-b，edge n-a→n-b1），旧路线仍活动，`next` 无新节点；人再 `approve` v2。
+  3. 模型审查 A 的成果：`solution-A.md` 补充校验已明确写出 `a、b 是 t²−7t+12=0 的两根，即 (t−3)(t−4)=0，取 a=3、b=4`，真实覆盖 r-b 的 `n-b0`（构造方程）与 `n-b1`（求根）；未虚报覆盖 `n-b2`。交接命令 `--entry-node n-b2 --reviewed n-read,n-a --reusable covers [n-b0,b1]` 成功（`handoff` 事件 accepted），**入口不是人画的边目标 n-b1，而是其后的 n-b2**，`next: [n-b2]`。
+  4. 从 n-b2 续跑：子智能体写 solution-B.md 并 claim `c-003 n-b2`；写 `verify.mjs` 运行 exit 0（路线 A/B/C 与直接代入四条路径一致 `PASS: a² + b² = 25`）并 claim `c-004 n-verify`（file + test 证据）；最终 `sc-answer`、`sc-verify` 2/2 覆盖，goal done；`n-b0`/`n-b1` 未单独 claim，由 reusable 覆盖；`n-c` 始终未碰。
+  5. 事件序列（实际日志核对）：`claim`×4、`goal.update`、`handoff`、`handoff.request`、`plan.approve`×2、`plan.import`、`replan`；无 `route.select`。结论：人画连线后模型没有直接沿 A 作废或机械跳边，而是先审查 A、声明可复用证据、从正确的中间节点 n-b2 续跑，也没有并行执行其他路线。
+- 怎么验证：`node --test` → **166 tests / 166 pass / 0 fail**（修了 direction R3 与 w6 两个依赖旧「无路线门禁」判例的测试，改为手写历史日志事件）；`node scripts/smoke.mjs` → **11/11**；`node evals/run.mjs --check` → precision 1 / recall 1 / falseStopRate 0，gate PASS；`node E:\DSHWORK\Agent导航仪\goalnav\src\cli.js status --json` 与事件核对如上；`node verify.mjs` exit 0。
+- 说明：真机 DSH 侧栏桌面输入仍被拒（HOST_INPUT_DENIED），侧栏视觉未真机复验（刷新 DSH 窗口确认）；README 已同步最新工具数与交接语义。

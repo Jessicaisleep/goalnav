@@ -168,6 +168,55 @@ export const RouteSelectEventSchema = z
   })
   .strict();
 
+/**
+ * Handoff request: asks to leave the active route for another one (the human
+ * linked a reached node of the active route into another route, or an agent
+ * asked to switch). It records intent only; work keeps following the active
+ * route until a reviewed `handoff` event is recorded.
+ */
+export const HandoffRequestEventSchema = z
+  .object({
+    type: z.literal('handoff.request'),
+    ts: z.string().optional(),
+    id: EventIdSchema,
+    from_route: z.string().min(1),
+    route: z.string().min(1),
+    /** The human-drawn edge that triggered the request (absent for a plain switch request). */
+    edge: z.object({ from: z.string().min(1), to: z.string().min(1) }).strict().optional(),
+    actor: z.enum(ACTORS).default('agent'),
+  })
+  .strict();
+
+/** One reusable result of the old route, reused on (or covering) nodes before the entry. */
+export const HandoffReusableSchema = z
+  .object({
+    from_node: z.string().min(1),
+    note: z.string().min(1),
+    covers: z.array(z.string().min(1)).default([]),
+  })
+  .strict();
+
+/**
+ * Reviewed handoff: the agent checked the old route's results and switches to
+ * another route at `entry_node`. Nodes of the new route before the entry must
+ * be done or covered by a reusable result; `reviewed` lists the old-route
+ * nodes that were actually inspected before the switch.
+ */
+export const HandoffEventSchema = z
+  .object({
+    type: z.literal('handoff'),
+    ts: z.string().optional(),
+    id: EventIdSchema,
+    from_route: z.string().min(1),
+    route: z.string().min(1),
+    entry_node: z.string().min(1),
+    reviewed: z.array(z.string().min(1)).min(1),
+    reusable: z.array(HandoffReusableSchema).default([]),
+    reason: z.string().min(1),
+    actor: z.enum(ACTORS).default('agent'),
+  })
+  .strict();
+
 /** Replan: a new plan version supersedes the previous one (old versions stay on disk). */
 export const ReplanEventSchema = z
   .object({
@@ -250,6 +299,8 @@ export const EventSchema = z
     GoalUpdateEventSchema,
     RouteAddEventSchema,
     RouteSelectEventSchema,
+    HandoffRequestEventSchema,
+    HandoffEventSchema,
     ReplanEventSchema,
     PredictionEventSchema,
     OutcomeEventSchema,

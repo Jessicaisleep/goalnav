@@ -14,6 +14,7 @@ import {
   approvePlan,
   buildSummary,
   calibrate,
+  handoffRoute,
   initProject,
   replanProject,
   selectRoute,
@@ -208,10 +209,9 @@ export function createGoalnavServer({ defaultRoot } = {}) {
     {
       title: 'Switch the active route',
       description:
-        'Make a route the active solution path; optional entry_node resumes inside that route instead of at its first node (used when a human links a node of the current route into another route — replan detects that automatically). git defaults to true here (branch switch); pass git:false to only record the selection.',
+        'Make a route the active solution path. If the current route already has work on nodes the target route does not share, a plain switch is refused (HANDOFF_REVIEW_REQUIRED): call goalnav_handoff with entry_node, reviewed, reusable and reason instead. When a human links a node of the current route into another route during a replan, the switch is recorded as a pending request until goalnav_handoff accepts it. git defaults to true here (branch switch); pass git:false to only record the selection.',
       inputSchema: {
         route: z.string().min(1).describe('Route id from the current plan.'),
-        entry_node: z.string().optional().describe('First node to work on in the new route.'),
         git: z.boolean().optional().describe('Allow switching a git branch (default true).'),
         actor: z.enum(['agent', 'human', 'system']).optional(),
         root: rootArg,
@@ -223,8 +223,51 @@ export function createGoalnavServer({ defaultRoot } = {}) {
         cwd,
         root,
         route: args.route,
-        entry_node: args.entry_node,
         git: args.git !== false,
+        actor: args.actor ?? 'agent',
+      });
+    }),
+  );
+
+  server.registerTool(
+    'goalnav_handoff',
+    {
+      title: 'Reviewed route handoff',
+      description:
+        'Switch from the active route to another route at entry_node after reviewing the old route. reviewed lists old-route nodes that were inspected. Every earlier non-done node of the new route must be covered by a reusable result {from_node, note, covers} taken from the old route; from_node must belong to the old route and covers only new-route nodes before entry_node. reason is required. Resolves a pending handoff request or a HANDOFF_REVIEW_REQUIRED error.',
+      inputSchema: {
+        route: z.string().min(1).describe('Target route id.'),
+        entry_node: z.string().min(1).describe('New-route node where work resumes.'),
+        reviewed: z.array(z.string().min(1)).min(1).describe('Old-route node ids that were inspected.'),
+        reusable: z
+          .array(
+            z
+              .object({
+                from_node: z.string().min(1),
+                note: z.string().min(1),
+                covers: z.array(z.string().min(1)).min(1),
+              })
+              .strict(),
+          )
+          .optional()
+          .describe('Reusable old-route results covering earlier new-route nodes.'),
+        reason: z.string().min(1).describe('What was reviewed and why the switch is justified.'),
+        from_route: z.string().min(1).optional().describe('Old route id (defaults to the active route).'),
+        actor: z.enum(['agent', 'human', 'system']).optional(),
+        root: rootArg,
+      },
+    },
+    guard(async (args) => {
+      const { root, cwd } = resolveArgs(args);
+      return handoffRoute({
+        cwd,
+        root,
+        route: args.route,
+        entry_node: args.entry_node,
+        from_route: args.from_route,
+        reviewed: args.reviewed ?? [],
+        reusable: args.reusable ?? [],
+        reason: args.reason,
         actor: args.actor ?? 'agent',
       });
     }),

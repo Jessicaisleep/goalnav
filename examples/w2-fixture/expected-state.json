@@ -140,6 +140,7 @@
   },
   "routes": [],
   "selected_route": null,
+  "handoff": null,
   "nodes": {
     "start": "done",
     "n1": "done",

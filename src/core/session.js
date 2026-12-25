@@ -5,6 +5,9 @@ import {
   AcceptanceEventSchema,
   ClaimEventSchema,
   EvidenceSchema,
+  HandoffEventSchema,
+  HandoffRequestEventSchema,
+  HandoffReusableSchema,
   ObservationEventSchema,
   OutcomeEventSchema,
   PlanApproveEventSchema,
@@ -294,6 +297,7 @@ export function summarizeState(state) {
       card: r.card ?? null,
     })),
     selected_route: state.selected_route ?? null,
+    handoff: state.handoff ?? null,
     progress: {
       required: required.length,
       covered,
@@ -322,13 +326,18 @@ export function summarizeState(state) {
 /**
  * Candidate next nodes.
  *
- * When a route is selected the agent follows that route's node list in order,
- * starting at `selected_route.entry_node` (set when a human links into the
- * route from another one) or the route's first node. Predecessors skipped by
- * that entry (earlier nodes of the same route) do not block the handoff;
- * every other predecessor must be done. Without a selected route (or when the
- * graph has no routes) this falls back to the graph frontier: active nodes
- * first, then plan order.
+ * When routes exist the agent executes ONLY the selected route, in its node
+ * order. A reviewed handoff may resume at `selected_route.entry_node`; nodes
+ * of that route before the entry count as satisfied only when they are done or
+ * explicitly covered by a reusable result of the handoff. Predecessors outside
+ * the active route count as satisfied only after a reviewed handoff (their
+ * dependencies were part of the review); otherwise the route is blocked.
+ *
+ * While a handoff is pending review, only already-started (`active`) nodes of
+ * the current route remain actionable; otherwise nothing is.
+ *
+ * Without routes this falls back to the graph frontier: active nodes first,
+ * then plan order.
  */
 export function computeNext(state, limit = 3) {
   const plan = state?.plan;
@@ -345,16 +354,46 @@ export function computeNext(state, limit = 3) {
   const selected = state.selected_route ?? null;
   const activeRoute = selected ? routeList.find((r) => r && r.id === selected.route) : null;
   if (activeRoute && Array.isArray(activeRoute.node_ids) && activeRoute.node_ids.length > 0) {
+    if (selected?.pending === true || state.handoff?.status === 'pending') {
+      // A review is pending: let an in-progress node of the current route
+      // finish, but do not start anything new.
+      return activeRoute.node_ids
+        .map((id) => nodeById.get(id))
+        .filter((n) => n && n.kind !== 'start' && n.kind !== 'goal' && statusOf(n.id) === 'active')
+        .slice(0, limit)
+        .map((n) => ({
+          id: n.id,
+          title: n.title,
+          kind: n.kind,
+          status: statusOf(n.id),
+          criteria: n.criteria ?? [],
+          route: activeRoute.id,
+          in_progress: true,
+        }));
+    }
     const ids = activeRoute.node_ids.filter((id) => nodeById.has(id));
     let entryIdx = 0;
-    if (selected?.entry_node) {
+    if (selected?.from_route && selected?.entry_node) {
       const idx = ids.indexOf(selected.entry_node);
       if (idx >= 0) entryIdx = idx;
     }
     const pos = new Map(ids.map((id, i) => [id, i]));
-    // Preds before the entry point were walked on the previous route: they count
-    // as satisfied so that a handoff edge can skip the head of the new route.
-    const satisfied = (p) => statusOf(p) === 'done' || (pos.has(p) && pos.get(p) < entryIdx);
+    const covers = new Set(
+      Array.isArray(selected?.reusable)
+        ? selected.reusable.flatMap((item) => (Array.isArray(item?.covers) ? item.covers : []))
+        : [],
+    );
+    const isHandoff = Boolean(selected?.from_route);
+    const satisfied = (p) => {
+      if (statusOf(p) === 'done') return true;
+      if (pos.has(p)) {
+        // Before the entry point: only reusable results cover the gap.
+        if (pos.get(p) < entryIdx) return isHandoff && covers.has(p);
+        return false;
+      }
+      // Dependencies outside the active route are only satisfied by a reviewed handoff.
+      return isHandoff;
+    };
     const toItem = (n, extra) => ({
       id: n.id,
       title: n.title,
@@ -372,9 +411,7 @@ export function computeNext(state, limit = 3) {
       break;
     }
     if (!target) return [];
-    // The target can be blocked by a predecessor that is not on this route (the
-    // node the human linked *from*, on the previous route). Do not deadlock:
-    // surface the actionable blockers first, then the target once they are done.
+    // Surface actionable blockers that live on the active route first.
     const seen = new Set();
     const blockers = [];
     const collectBlockers = (nodeId) => {
@@ -384,14 +421,19 @@ export function computeNext(state, limit = 3) {
         if (!pn) continue;
         seen.add(p);
         const pPreds = preds.get(p) ?? [];
-        if (pPreds.every((pp) => satisfied(pp))) blockers.push(pn);
-        else collectBlockers(p);
+        if (pPreds.every((pp) => satisfied(pp))) {
+          if (pos.has(p)) blockers.push(pn);
+        } else {
+          collectBlockers(p);
+        }
       }
     };
     collectBlockers(target.id);
     if (blockers.length > 0) {
-      return blockers.slice(0, limit).map((n) => toItem(n, pos.has(n.id) ? { route: activeRoute.id } : {}));
+      return blockers.slice(0, limit).map((n) => toItem(n, { route: activeRoute.id }));
     }
+    const directReady = (preds.get(target.id) ?? []).every((p) => satisfied(p));
+    if (!directReady) return [];
     return [toItem(target, { route: activeRoute.id })];
   }
 
@@ -507,6 +549,54 @@ function claimOrdinal(events, index) {
   return ordinal;
 }
 
+/**
+ * Route gate shared by the work-recording paths (claim / acceptance).
+ * When routes exist, only the selected route's nodes may be worked. While a
+ * handoff request is pending review, only already-started nodes of the current
+ * route remain claimable; acceptance checks on the current route stay allowed
+ * (that is how the old route's results get inspected before a handoff).
+ */
+function assertNodeAllowedByRoute({ routing, state, plan, node, route, action }) {
+  const { routes, selected } = routing;
+  if (!Array.isArray(routes) || routes.length === 0) return;
+  const active = selected ? routes.find((r) => r.id === selected.route) : null;
+  if (!active) return;
+  const nodeIds = Array.isArray(active.node_ids) ? active.node_ids : [];
+  if (selected?.pending === true) {
+    if (!nodeIds.includes(node)) {
+      throw new SessionError(
+        `route switch to "${selected.pending_route}" is pending review; cannot ${action} node "${node}" outside the current route "${active.id}" until the handoff is reviewed (goalnav_handoff)`,
+        'HANDOFF_REVIEW_REQUIRED',
+        { from_route: active.id, to_route: selected.pending_route, node, next: 'goalnav_handoff' },
+      );
+    }
+    if (action === 'claim' && (state?.nodes?.[node] ?? 'pending') !== 'active') {
+      throw new SessionError(
+        `route switch to "${selected.pending_route}" is pending review; only already-started nodes of "${active.id}" can be finished before recording the reviewed handoff (goalnav_handoff)`,
+        'HANDOFF_REVIEW_REQUIRED',
+        { from_route: active.id, to_route: selected.pending_route, node, next: 'goalnav_handoff' },
+      );
+    }
+    return;
+  }
+  const nodeDef = plan.nodes.find((n) => n.id === node);
+  if (nodeDef && (nodeDef.kind === 'start' || nodeDef.kind === 'goal')) return;
+  if (!nodeIds.includes(node)) {
+    throw new SessionError(
+      `node "${node}" is not on the active route "${active.id}" (active nodes: ${nodeIds.join(', ') || 'none'}). Only the selected route may be worked; switching routes requires a reviewed handoff (goalnav_handoff) or the human selecting another route.`,
+      'ROUTE_NOT_ACTIVE',
+      { active_route: active.id, node, routes: routes.map((r) => r.id), next: 'goalnav_status' },
+    );
+  }
+  if (route !== undefined && route !== active.id) {
+    throw new SessionError(
+      `claim route "${route}" does not match the active route "${active.id}"`,
+      'ROUTE_MISMATCH',
+      { active_route: active.id, route, node },
+    );
+  }
+}
+
 /** Append a claim with snapshotted evidence pointers. */
 export function appendClaim({
   cwd = process.cwd(),
@@ -523,7 +613,7 @@ export function appendClaim({
 } = {}) {
   const root = projectRoot({ cwd, root: rootArg });
   const workdir = path.dirname(root);
-  requireGoal(root);
+  const goal = requireGoal(root);
   const plan = readLatestPlan(root);
   if (!plan) throw new SessionError('no plan imported yet: submit a plan first', 'USAGE');
   const known = plan.nodes.map((n) => n.id);
@@ -553,7 +643,14 @@ export function appendClaim({
   if (id !== undefined) draft.id = id;
   const parsed = ClaimEventSchema.safeParse(draft);
   if (!parsed.success) throw validationError('claim', parsed.error);
-  assertPlanApproved({ root, workdir, goal: requireGoal(root), plan, now });
+  assertPlanApproved({ root, workdir, goal, plan, now });
+  const eventsBefore = readEvents(root);
+  const routing = deriveRoutes(plan, eventsBefore);
+  const gateState =
+    routing.selected?.pending === true
+      ? computeState({ goal, plan, events: eventsBefore, cwd: workdir, now })
+      : null;
+  assertNodeAllowedByRoute({ routing, state: gateState, plan, node, route, action: 'claim' });
   const event = appendEvent(root, parsed.data);
   const state = deriveAndPersist(root, { now: event.ts ?? now, cwd: workdir });
   const events = readEvents(root);
@@ -702,6 +799,15 @@ export function appendAcceptance({
     }
   } else if ((nodeDef.criteria ?? []).length === 0 && nodeDef.kind !== 'goal') {
     throw new SessionError(`node "${node}" has no acceptance criteria`, 'VALIDATION');
+  }
+  {
+    const eventsBefore = readEvents(root);
+    const routing = deriveRoutes(plan, eventsBefore);
+    const gateState =
+      routing.selected?.pending === true
+        ? computeState({ goal, plan, events: eventsBefore, cwd: workdir, now })
+        : null;
+    assertNodeAllowedByRoute({ routing, state: gateState, plan, node, action: 'accept' });
   }
   const snapped = Array.isArray(evidence) && evidence.length > 0 ? snapshotEvidence(evidence, workdir) : [];
   const draft = { type: 'acceptance', ts: now, node, passed, evidence: snapped, actor };
@@ -855,7 +961,9 @@ export function selectRoute({
   const goal = requireGoal(root);
   const plan = readLatestPlan(root);
   if (!plan) throw new SessionError('no plan imported yet: submit a plan first', 'USAGE');
-  const { routes } = deriveRoutes(plan, readEvents(root));
+  const eventsBefore = readEvents(root);
+  const routing = deriveRoutes(plan, eventsBefore);
+  const { routes, selected } = routing;
   const found = routes.find((r) => r.id === routeId);
   if (!found) {
     throw new SessionError(
@@ -864,21 +972,99 @@ export function selectRoute({
     );
   }
   if (entry_node !== undefined) {
-    const planNode = plan.nodes.find((n) => n.id === entry_node);
-    if (!planNode) {
+    throw new SessionError(
+      `entry_node requires a reviewed handoff: use goalnav handoff --route ${routeId} --entry-node ${String(entry_node)} --reviewed <old-route nodes> --reason "..." (or goalnav_handoff) so the old route's results are checked and reusable parts are recorded`,
+      'HANDOFF_REVIEW_REQUIRED',
+      { from_route: selected?.route ?? null, to_route: routeId, entry_node: String(entry_node), next: 'goalnav_handoff' },
+    );
+  }
+  const noGit = { repo: false, branch: null, from: null, created: false, switched: false, wipCommit: null };
+  const routeInfo = { id: found.id, name: found.name, node_ids: found.node_ids, card: found.card ?? null };
+  const active = selected ? routes.find((r) => r.id === selected.route) : null;
+  const pending = routing.handoff?.status === 'pending' ? routing.handoff : null;
+  if (pending) {
+    if (routeId === pending.route) {
+      if (actor === 'human') {
+        const state = deriveAndPersist(root, { now, cwd: workdir });
+        return {
+          route: routeInfo,
+          branch: selected?.branch ?? null,
+          git: { ...noGit, branch: selected?.branch ?? null },
+          pending: true,
+          handoff: pending,
+          state: summarizeState(state),
+        };
+      }
       throw new SessionError(
-        `unknown entry node "${String(entry_node)}" in plan v${plan.version} (known: ${plan.nodes.map((n) => n.id).join(', ')})`,
-        'VALIDATION',
+        `route "${pending.from_route}" is switching to "${pending.route}" but the handoff is still awaiting review. Inspect the old route's results and call goalnav_handoff with entry_node, reviewed nodes, reusable results and reason`,
+        'HANDOFF_REVIEW_REQUIRED',
+        { from_route: pending.from_route, to_route: pending.route, next: 'goalnav_handoff' },
       );
     }
-    if (!found.node_ids.includes(entry_node)) {
-      throw new SessionError(
-        `entry node "${entry_node}" is not on route "${routeId}" (route nodes: ${found.node_ids.join(', ')})`,
-        'VALIDATION',
-      );
+    if (actor === 'human' && active && routeId === active.id) {
+      // Cancelling a pending request: explicitly re-select the current route.
+      const cancel = RouteSelectEventSchema.safeParse({ type: 'route.select', ts: now, route: routeId, actor: 'human' });
+      if (!cancel.success) throw validationError('route.select', cancel.error);
+      appendEvent(root, cancel.data);
+      const state = deriveAndPersist(root, { now, cwd: workdir });
+      return {
+        route: routeInfo,
+        branch: selected?.branch ?? null,
+        git: { ...noGit, branch: selected?.branch ?? null },
+        pending: false,
+        handoff: null,
+        state: summarizeState(state),
+      };
+    }
+    throw new SessionError(
+      `route switch to "${pending.route}" is pending review (from "${pending.from_route}"); resolve it with goalnav_handoff before choosing "${routeId}"`,
+      'HANDOFF_REVIEW_REQUIRED',
+      { from_route: pending.from_route, to_route: pending.route, next: 'goalnav_handoff' },
+    );
+  }
+  const stateBefore = computeState({ goal, plan, events: eventsBefore, cwd: workdir, now });
+  let workStarted = false;
+  if (active && active.id !== routeId) {
+    const activeNodes = new Set(Array.isArray(active.node_ids) ? active.node_ids : []);
+    const targetNodes = new Set(Array.isArray(found.node_ids) ? found.node_ids : []);
+    for (const node of plan.nodes) {
+      if (node.kind === 'start' || node.kind === 'goal') continue;
+      if (!activeNodes.has(node.id) || targetNodes.has(node.id)) continue;
+      if ((stateBefore.nodes?.[node.id] ?? 'pending') !== 'pending') {
+        workStarted = true;
+        break;
+      }
     }
   }
-  let gitResult = { repo: false, branch: null, from: null, created: false, switched: false, wipCommit: null };
+  if (workStarted && actor !== 'human') {
+    throw new SessionError(
+      `route "${active.id}" already has work on nodes that are not on "${routeId}": switching routes requires checking the old route's results and reusable parts first. Call goalnav_handoff with route="${routeId}", entry_node, reviewed, reusable and reason`,
+      'HANDOFF_REVIEW_REQUIRED',
+      { from_route: active.id, to_route: routeId, next: 'goalnav_handoff' },
+    );
+  }
+  if (workStarted && actor === 'human') {
+    const request = HandoffRequestEventSchema.safeParse({
+      type: 'handoff.request',
+      ts: now,
+      from_route: active.id,
+      route: routeId,
+      actor: 'human',
+    });
+    if (!request.success) throw validationError('handoff.request', request.error);
+    appendEvent(root, request.data);
+    const state = deriveAndPersist(root, { now, cwd: workdir });
+    const routingAfter = deriveRoutes(plan, readEvents(root));
+    return {
+      route: routeInfo,
+      branch: state.selected_route?.branch ?? null,
+      git: { ...noGit, branch: state.selected_route?.branch ?? null },
+      pending: true,
+      handoff: routingAfter.handoff,
+      state: summarizeState(state),
+    };
+  }
+  let gitResult = noGit;
   if (git) {
     try {
       gitResult = switchRouteBranch({ workdir, goalId: goal.id, routeId, now });
@@ -888,16 +1074,177 @@ export function selectRoute({
   }
   const draft = { type: 'route.select', ts: now, route: routeId, actor };
   if (gitResult.branch) draft.branch = gitResult.branch;
-  if (entry_node !== undefined) draft.entry_node = entry_node;
   if (auto === true) draft.auto = true;
   const parsed = RouteSelectEventSchema.safeParse(draft);
   if (!parsed.success) throw validationError('route.select', parsed.error);
   appendEvent(root, parsed.data);
   const state = deriveAndPersist(root, { now, cwd: workdir });
+  const routingAfter = deriveRoutes(plan, readEvents(root));
   return {
-    route: { id: found.id, name: found.name, node_ids: found.node_ids, card: found.card ?? null },
+    route: routeInfo,
     branch: gitResult.branch,
     git: gitResult,
+    pending: false,
+    handoff: routingAfter.handoff,
+    state: summarizeState(state),
+  };
+}
+
+/**
+ * Reviewed handoff: switch the active route at `entry_node` after inspecting
+ * the old route's results. Before the entry, every non-done node of the new
+ * route must be covered by a `reusable` result (`{from_node, note, covers}`);
+ * `reviewed` names the old-route nodes that were checked.
+ */
+export function handoffRoute({
+  cwd = process.cwd(),
+  root: rootArg,
+  route: routeId,
+  entry_node,
+  from_route,
+  reviewed = [],
+  reusable = [],
+  reason,
+  actor = 'agent',
+  now = new Date().toISOString(),
+} = {}) {
+  const root = projectRoot({ cwd, root: rootArg });
+  const workdir = path.dirname(root);
+  const goal = requireGoal(root);
+  const plan = readLatestPlan(root);
+  if (!plan) throw new SessionError('no plan imported yet: submit a plan first', 'USAGE');
+  const eventsBefore = readEvents(root);
+  const routing = deriveRoutes(plan, eventsBefore);
+  const { routes, selected } = routing;
+  const found = routes.find((r) => r.id === routeId);
+  if (!found) {
+    throw new SessionError(
+      `unknown route "${String(routeId)}" (known: ${routes.map((r) => r.id).join(', ') || 'none'})`,
+      'VALIDATION',
+    );
+  }
+  const activeId = selected?.route ?? null;
+  if (!activeId) throw new SessionError('no active route to hand off from', 'VALIDATION');
+  const pending = routing.handoff?.status === 'pending' ? routing.handoff : null;
+  if (pending) {
+    if (routeId !== pending.route) {
+      throw new SessionError(
+        `a handoff from "${pending.from_route}" to "${pending.route}" is pending review: handoff must target "${pending.route}"`,
+        'VALIDATION',
+        { from_route: pending.from_route, to_route: pending.route },
+      );
+    }
+    if (from_route !== undefined && from_route !== pending.from_route) {
+      throw new SessionError(`from_route must be "${pending.from_route}" (the route the pending handoff leaves)`, 'VALIDATION');
+    }
+  } else {
+    if (routeId === activeId) {
+      throw new SessionError(`handoff target must differ from the active route "${activeId}"`, 'VALIDATION');
+    }
+    if (from_route !== undefined && from_route !== activeId) {
+      throw new SessionError(`from_route must be the active route "${activeId}"`, 'VALIDATION');
+    }
+  }
+  const fromId = pending ? pending.from_route : activeId;
+  const fromRoute = routes.find((r) => r.id === fromId);
+  if (!fromRoute) throw new SessionError(`unknown old route "${fromId}"`, 'VALIDATION');
+  const fromNodes = new Set(Array.isArray(fromRoute.node_ids) ? fromRoute.node_ids : []);
+  if (!Array.isArray(reviewed) || reviewed.length === 0) {
+    throw new SessionError(
+      'handoff requires reviewed nodes from the old route (what was inspected before switching)',
+      'VALIDATION',
+      { from_route: fromId },
+    );
+  }
+  for (const nodeId of reviewed) {
+    if (typeof nodeId !== 'string' || !fromNodes.has(nodeId)) {
+      throw new SessionError(
+        `reviewed node "${String(nodeId)}" is not on the old route "${fromId}" (old route nodes: ${[...fromNodes].join(', ')})`,
+        'VALIDATION',
+      );
+    }
+  }
+  if (typeof reason !== 'string' || reason.trim() === '') {
+    throw new SessionError('handoff requires a reason (what was checked from the old route and how it will be reused)', 'VALIDATION');
+  }
+  const targetNodes = Array.isArray(found.node_ids) ? found.node_ids : [];
+  if (typeof entry_node !== 'string' || !targetNodes.includes(entry_node)) {
+    throw new SessionError(
+      `entry node "${String(entry_node)}" is not on route "${routeId}" (route nodes: ${targetNodes.join(', ')})`,
+      'VALIDATION',
+    );
+  }
+  const before = targetNodes.slice(0, targetNodes.indexOf(entry_node));
+  const beforeSet = new Set(before);
+  if (!Array.isArray(reusable)) {
+    throw new SessionError('reusable must be an array of { from_node, note, covers }', 'VALIDATION');
+  }
+  const covers = new Set();
+  const parsedReusable = [];
+  for (const item of reusable) {
+    const res = HandoffReusableSchema.safeParse(item);
+    if (!res.success) throw validationError('handoff.reusable', res.error);
+    const entry = res.data;
+    if (!fromNodes.has(entry.from_node)) {
+      throw new SessionError(
+        `reusable.from_node "${entry.from_node}" must be a node of the old route "${fromId}"`,
+        'VALIDATION',
+      );
+    }
+    for (const covered of entry.covers) {
+      if (!targetNodes.includes(covered)) {
+        throw new SessionError(
+          `reusable covers "${covered}" but that node is not on the new route "${routeId}"`,
+          'VALIDATION',
+        );
+      }
+      if (!beforeSet.has(covered)) {
+        throw new SessionError(
+          `reusable covers "${covered}" but it is not before the entry node "${entry_node}" on route "${routeId}"`,
+          'VALIDATION',
+        );
+      }
+      covers.add(covered);
+    }
+    parsedReusable.push(entry);
+  }
+  const stateBefore = computeState({ goal, plan, events: eventsBefore, cwd: workdir, now });
+  const missing = [];
+  for (const id of before) {
+    const node = plan.nodes.find((n) => n.id === id);
+    if (!node || node.kind === 'start') continue;
+    if ((stateBefore.nodes?.[id] ?? 'pending') === 'done') continue;
+    if (covers.has(id)) continue;
+    missing.push(id);
+  }
+  if (missing.length > 0) {
+    throw new SessionError(
+      `cannot start route "${routeId}" at "${entry_node}" yet: earlier nodes are neither done nor covered by a reusable result: ${missing.join(', ')}. Review the old route's results and record reusable entries with covers for those nodes (or pick an earlier entry node).`,
+      'VALIDATION',
+      { missing, before },
+    );
+  }
+  const draft = {
+    type: 'handoff',
+    ts: now,
+    from_route: fromId,
+    route: routeId,
+    entry_node,
+    reviewed,
+    reusable: parsedReusable,
+    reason: reason.trim(),
+    actor,
+  };
+  const parsed = HandoffEventSchema.safeParse(draft);
+  if (!parsed.success) throw validationError('handoff', parsed.error);
+  appendEvent(root, parsed.data);
+  const state = deriveAndPersist(root, { now, cwd: workdir });
+  const routingAfter = deriveRoutes(plan, readEvents(root));
+  return {
+    handoff: routingAfter.handoff,
+    route: { id: found.id, name: found.name, node_ids: found.node_ids, card: found.card ?? null },
+    from_route: fromId,
+    next: computeNext(state),
     state: summarizeState(state),
   };
 }
@@ -958,7 +1305,9 @@ export function buildSummary({ cwd = process.cwd(), root: rootArg, now = new Dat
     routing: {
       routes: summary.routes,
       selected_route: summary.selected_route,
+      handoff: summary.handoff,
     },
+    handoff: summary.handoff,
     replans: state.replan_history ?? [],
     predictions: state.predictions ?? [],
     outcomes: state.outcomes ?? [],
@@ -1038,26 +1387,38 @@ export function replanProject({
   const parsed = ReplanEventSchema.safeParse(draft);
   if (!parsed.success) throw validationError('replan', parsed.error);
   const prevState = computeState({ goal, plan: prev, events: eventsBefore, cwd: workdir, now });
-  const prevSelected = deriveRoutes(prev, eventsBefore).selected;
+  const prevRouting = deriveRoutes(prev, eventsBefore);
+  const prevSelected = prevRouting.selected;
+  const pendingBefore = prevRouting.handoff?.status === 'pending' ? prevRouting.handoff : null;
   const nextRoutes = deriveRoutes(stored, eventsBefore).routes;
-  const handoff = detectRouteHandoff({
-    prevPlan: prev,
-    nextPlan: stored,
-    routes: nextRoutes,
-    selected: prevSelected,
-    prevState,
-  });
+  const handoff = pendingBefore
+    ? null
+    : detectRouteHandoff({ prevPlan: prev, nextPlan: stored, routes: nextRoutes, selected: prevSelected, prevState });
   appendEvent(root, parsed.data);
+  let handoffCancelled = null;
   if (handoff) {
-    const sw = RouteSelectEventSchema.safeParse({
-      type: 'route.select',
+    const request = HandoffRequestEventSchema.safeParse({
+      type: 'handoff.request',
       ts: now,
+      from_route: handoff.from_route,
       route: handoff.route,
-      entry_node: handoff.entry_node,
-      auto: true,
+      edge: handoff.edge,
       actor: 'human',
     });
-    if (sw.success) appendEvent(root, sw.data);
+    if (request.success) appendEvent(root, request.data);
+  } else if (pendingBefore) {
+    const edge = pendingBefore.edge;
+    const still = edge && (stored.edges ?? []).some((e) => e.from === edge.from && e.to === edge.to);
+    if (!still) {
+      const cancel = RouteSelectEventSchema.safeParse({
+        type: 'route.select',
+        ts: now,
+        route: pendingBefore.from_route,
+        actor: 'human',
+      });
+      if (cancel.success) appendEvent(root, cancel.data);
+      handoffCancelled = { from: pendingBefore.from_route, to: pendingBefore.route, edge: edge ?? null };
+    }
   }
   const state = deriveAndPersist(root, { now, cwd: workdir });
   return {
@@ -1072,8 +1433,10 @@ export function replanProject({
     diff,
     warnings: result.warnings,
     route_switch: handoff
-      ? { from: handoff.from_route, to: handoff.route, entry_node: handoff.entry_node, edge: handoff.edge }
+      ? { from: handoff.from_route, to: handoff.route, pending: true, edge: handoff.edge }
       : null,
+    handoff_cancelled: handoffCancelled,
+    handoff: state.handoff ?? null,
     state: summarizeState(state),
   };
 }
@@ -1102,7 +1465,7 @@ export function detectRouteHandoff({ prevPlan, nextPlan, routes, selected, prevS
       (r) => r.id !== active.id && Array.isArray(r.node_ids) && r.node_ids.includes(edge.to),
     );
     if (!target) continue;
-    return { from_route: active.id, route: target.id, entry_node: edge.to, edge: { from: edge.from, to: edge.to } };
+    return { from_route: active.id, route: target.id, edge: { from: edge.from, to: edge.to } };
   }
   return null;
 }
