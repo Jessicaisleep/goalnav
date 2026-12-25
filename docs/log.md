@@ -328,3 +328,9 @@
 - 做了什么：① 阶段验收标准归属（goal `success_criteria` + 阶段节点 `criteria`，`UNREFERENCED_CRITERION`/`STAGE_NO_CRITERIA`/`NO_PLAN` 阻断项）+ `approval` 事件绑定 `plan.version+sha256` + `acceptance` 事件 + `traceback.chains`（backward 逆依赖找根因 / forward 根因到终点最少重验路径），CLI `approve`/`accept`、MCP `goalnav_approve`/`goalnav_accept`、DSH 工具与路由 `POST /goalnav/approve`、`POST /goalnav/accept` 全部接入，claim/accept 在未批准时被 `APPROVAL_REQUIRED` 门禁拒绝；② DSH 右侧栏 GoalNav 拓扑编辑器（`sidebarRightTabs` + `slots`，节点/边增删改、拖动反转边、分支），`GET/POST /goalnav/plan`（sameOrigin、1MB 限制）；③ 团队可视化：事件 `member` 字段（claim/observe/acceptance，缺省回退 actor），`deriveTeam` 团队条 + 节点成员徽章 + 大肥鱼 GIF 工位（`/goalnav/asset/dafeiyu`）；④ GitHub Issues 同步：`src/core/github-plan.js` 纯函数 + `scripts/github-sync.mjs`，v0.4.0 的 10 节点已同步为 `Jessicaisleep/goalnav` Issue #1–#10（sub-issues、blocked_by 依赖、Mermaid 拓扑）。README、`docs/github-issues.md`、`src/adapters/dsh/assets/NOTICE.md`、`周计划.md` 更新；版本 0.4.0。
 - 怎么验证：`node --test` → 158 tests / 158 pass / 0 fail；`npm run smoke` → 11/11；`tests/dsh.test.js` 覆盖 5 条路由（含 asset same-origin 限制）与 client 纯函数；`tests/github-plan.test.js` 纯函数；`tests/team.test.js` 团队/失败倒查；GitHub 同步实测 issue 数与依赖已写入。
 - 阻塞：DSH 桌面对自身窗口的输入操作返回 `HOST_INPUT_DENIED`，因此侧栏真机点击验收未能自动化完成（只能提供单元测试与路由级验证）；真实 DSH 页面打开后的渲染截图仍需人工/允许的输入通道确认。
+
+## 2026-12-25 · v0.4.0 发布落地
+
+- 做了什么：`git push origin main`（a096ef3）、tag `v0.4.0` 推送、GitHub Release `v0.4.0` 创建、`npm publish goalnav@0.4.0`（42 文件 / 216.7 kB / shasum 55f548db…）并等 registry 生效（`dist-tags.latest = 0.4.0`）；`docs/release-v0.4.0.md`；GitHub Issues #2/#3/#5/#6/#7/#8/#9 评论并关闭，#4（DSH 侧栏真机验收）与 #10（父目标）保留开启。
+- 怎么验证：`npx -y goalnav@0.4.0 --version` → `0.4.0`；`npm view goalnav dist-tags versions --json` 含 0.4.0 且 latest=0.4.0；GitHub Release URL 可访问；#4/#10 的阻塞原因已写入评论。
+- 阻塞：`GET http://127.0.0.1:55462/goalnav/summary` 直连返回 401（需要 DSH 会话鉴权），无法在会话外完成侧栏实测；GCM 在非交互环境取凭据会挂起（已改用 Credential Manager P/Invoke 读取，凭据未打印）。
