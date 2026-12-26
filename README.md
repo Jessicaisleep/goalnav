@@ -3,9 +3,10 @@
 给长时程 AI agent 的 **GPS 导航仪**：锚定目标的 DAG 计划 + 绑定可校验证据的进度 + 离线单文件 HTML 视图。  
 （Goal-anchored DAG · evidence-bound progress · offline HTML view）
 
-> 当前状态：**v0.4.0（实验性）**。W8 完成 15 题 / 59 点终评（rules-v0：P 100% / R 100% / 误停 0%，Wilson 95% 下界 78.5%；Brier 0.0783，n=6）、30 秒 demo、干净环境复现；**pilot 0/3 未达成**，按 go/no-go 结论不对外推广，详见 [docs/go-no-go.md](docs/go-no-go.md) 与 [evals/final-report.md](evals/final-report.md)。
+> 当前状态：**v0.5.0（实验性）**。W8 完成 15 题 / 59 点终评（rules-v0：P 100% / R 100% / 误停 0%，Wilson 95% 下界 78.5%；Brier 0.0783，n=6）、30 秒 demo、干净环境复现；**pilot 0/3 未达成**，按 go/no-go 结论不对外推广，详见 [docs/go-no-go.md](docs/go-no-go.md) 与 [evals/final-report.md](evals/final-report.md)。
 > 已包含：W3 方向判定（rules-v0 + 种子集评测）、W4 MCP server + DSH 薄壳 + Claude Code 模板 + 5 次 dogfood + npm 发布、W5 多路线与分支后果、W6 可达性/归因/重规划/校准、W7 回放/报告/JSONL/OTel 导出/视图时间线。
 > v0.4.0 追加：**阶段验收标准 + 审批门禁 + 失败沿拓扑倒查**（`acceptance`/`traceback`）、**DSH 右侧栏 GoalNav 拓扑编辑器**（节点/边/分支增删改、拖拽翻转边）、**团队视图**（成员徽章 + 团队条 + 大肥鱼进度工位）、**GitHub Issues 同步**（把目标/计划/任务快照成 Issues + 子任务 + 依赖）。
+> v0.5.0 追加：**单路线执行门禁**（一次只走活动路线，跨路线 claim/accept 被 `ROUTE_NOT_ACTIVE`/`ROUTE_MISMATCH` 拒绝）、**审查式路线交接**（人画跨路线连线只登记待审批 `handoff.request`，`goalnav_handoff` 审查旧路线成果、声明 reusable covers 后从选定入口续跑；MCP 14 / DSH 10 工具）、桌宠名字/点击打开子会话/异常中断红框提示、审批横幅可关闭并可一键定位缺失验收标准的阶段。
 
 ## 安装
 
@@ -78,7 +79,9 @@ pnpm run eval                               # 重建后的种子集评测，过�
 
 ### DSH 安装
 
-- 插件源码在 [src/adapters/dsh](src/adapters/dsh/)（`dsh-goalnav`）；在 DSH 的 Plugins → Add plugin 面板以本地目录方式安装，选 `src/adapters/dsh`；或在开发 checkout 中把该目录作为本地 bundle 加载。
+- 插件源码在 [src/adapters/dsh](src/adapters/dsh/)（`dsh-goalnav`）。**两种安装方式**：
+  1. **插件市场 / npm**：打开 DSH 的「插件」→「实验性插件」→「自定义插件索引」（启用后插件页出现「发现」标签页），添加索引源 `https://raw.githubusercontent.com/Jessicaisleep/goalnav/main/market/index.json`，搜索 `GoalNav` 并安装 `dsh-goalnav@0.5.0`；或直接 `plugin_manager install_bundle` target `dsh-goalnav@0.5.0`。npm 形态会一并安装核心包 `goalnav@0.5.0` 作为依赖（`index.js` 优先 `import('goalnav/src/core/session.js')`）。
+  2. **本地链接（开发）**：DSH 的 Plugins → Add plugin 面板选 `src/adapters/dsh`；此时 `import('goalnav/...')` 解析不到，会自动回退到相对路径 `../../core/session.js`。
 - 插件注册 10 个核心 Agent 工具（`init/submit_plan/claim/observe/status/next/approve/accept/select_route/handoff`），设置页 `GoalNav` 区块 5s 轮询 `/goalnav/summary`，**右侧栏标签页「GoalNav」**是完整的拓扑编辑器（点击节点/边选中；底部检查器改标题、类型、标准；＋节点/＋连线/拖动 ⇄ 翻转边/删除；每次改动走 `POST /goalnav/plan`）。拓扑上显示**团队成员徽章**（按 `member` 区分，如子智能体名）与**大肥鱼**：每个活跃节点一条鱼，**名字框取子智能体的任务短名**（查 DSH `subagentCatalog`，非子智能体不显示名字框）；**点鱼打开对应子智能体会话**（`uiWorkspace.openSession`）；子会话异常中断（inactive 且 `lastTurnCompleted !== true`）时名字框红描边并在名字下方红字提示；会话 id 随 claim/accept/observe 以 `member_session` 记录。头部显示**路线芯片**（点击走 `POST /goalnav/route`），选中路线带「从 X 续跑」提示。审批横幅未就绪时给出阻断原因与「定位」按钮，并提供「去修正」直达缺标准的节点；已就绪时直接「批准并开工」；横幅可点 ✕ 收起（顶部仍显示待审批标签），换版本/改阻断项后会重新出现。路由/预测/导出等完整能力走 CLI 或 MCP 的 14 工具。侧栏视觉采用 shadcn/ui 语义 token（映射 DSH 主题变量）+ Lucide 内联图标；大肥鱼按状态播放 5 段透明 webm（待命 / 干活 / 完成 / 受阻 / 思考）；5 段视频以 data URI 内嵌在 client.js（约 1.1 MB，不依赖宿主资产路由，旧宿主进程也能显示），同源 `/goalnav/asset/dafeiyu/<state>.webm` 路由仍保留（素材署名见 [assets/NOTICE.md](src/adapters/dsh/assets/NOTICE.md)）；预览截图 [docs/screenshot-sidebar.png](docs/screenshot-sidebar.png)。
 - 需要 `engines.dsh` 兼容（`>=0.2.1-rc.1 <0.4.0-0`）；不兼容时请升级 DSH 或改用 MCP。
 
@@ -237,7 +240,7 @@ W8 终版产物：`docs/demo-30s/`（demo 的项目文件 `goal.json` / `plan.v1
 
 | 现象 | 原因 / 处理 |
 |---|---|
-| `goalnav: command not found` | 用 `npx -y goalnav@0.4.0 ...` 或 `node src/cli.js ...`；或 `npm i -g goalnav` |
+| `goalnav: command not found` | 用 `npx -y goalnav@0.5.0 ...` 或 `node src/cli.js ...`；或 `npm i -g goalnav` |
 | 提示 `.goalnav` 未找到 | 所有命令以**当前目录**为项目根（根 = `cwd/.goalnav`），请 cd 到已 `init` 的目录；MCP 工具可显式传 `root` |
 | `claim` 报 `Option '--text' argument is ambiguous` | 文本以 `-` 开头时用 `--text=--xxx`（等号形式），不要用空格分隔 |
 | `check` 一直 `drift(off-plan ...)` 或 `stale` | 旧事件不会消失：off-plan 事件/失效证据会保留在事件流；修复后写入新 claim 并 `verify`，不要手改 `events.jsonl` |

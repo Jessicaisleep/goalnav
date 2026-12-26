@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "GoalNav 导航仪",
-    "description": "给长周期 Agent 任务一个锚点：目标锚定的计划 DAG、证据绑定的进度声明、漂移告警与确定性方向判定；提供 Agent 工具和只读设置面板。",
-    "detail": "docs/DETAIL.md"
+    "description": "给长周期 Agent 任务一个锚点：可切换路线的计划 DAG、证据绑定的进度声明、计划审批与阶段验收（失败沿拓扑倒查），以及可编辑的右侧栏拓扑——顶部大肥鱼桌宠可点击跳到对应子智能体会话。注册 10 个 Agent 工具（init/submit_plan/claim/observe/status/next/approve/accept/select_route/handoff），另带设置页进度面板与同源 /goalnav 路由。",
+    "detail": "docs/DETAIL.zh.md"
   }
 }

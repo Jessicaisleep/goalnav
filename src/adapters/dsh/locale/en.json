@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "GoalNav",
-    "description": "Goal-anchored progress tracking for long-horizon agent work: DAG plans, evidence-bound claims, drift warnings, and deterministic direction verdicts, exposed as agent tools plus a read-only settings panel.",
+    "description": "Anchor long-horizon agent work to a goal: DAG plans with switchable routes, evidence-bound progress claims, plan approval and per-stage acceptance with backward traceback, and an editable right-sidebar topology with clickable mascot fish that jump to the subagent session. Registers 10 agent tools (init, submit_plan, claim, observe, status, next, approve, accept, select_route, handoff), a settings progress panel and same-origin /goalnav routes.",
     "detail": "docs/DETAIL.md"
   }
 }

@@ -22,7 +22,20 @@
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import {
+// 两种安装形态共用一份核心逻辑（不复制）：
+//   - npm 安装：包依赖 goalnav，`goalnav/src/core/session.js` 就是同一份代码；
+//   - 本地链接（仓库内开发）：相对路径 `../../core/session.js`。
+let sessionModule;
+try {
+  sessionModule = await import('goalnav/src/core/session.js');
+} catch (npmErr) {
+  try {
+    sessionModule = await import('../../core/session.js');
+  } catch (localErr) {
+    throw new Error(`dsh-goalnav 无法加载核心模块：npm(${npmErr.message})；local(${localErr.message})`);
+  }
+}
+const {
   appendAcceptance,
   buildGraph,
   buildSummary,
@@ -36,7 +49,7 @@ import {
   appendClaim,
   appendObservation,
   SessionError,
-} from '../../core/session.js';
+} = sessionModule;
 
 export const name = 'dsh-goalnav';
 export const inject = ['tools'];
