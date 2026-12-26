@@ -414,3 +414,12 @@
   5. 事件序列（实际日志核对）：`claim`×4、`goal.update`、`handoff`、`handoff.request`、`plan.approve`×2、`plan.import`、`replan`；无 `route.select`。结论：人画连线后模型没有直接沿 A 作废或机械跳边，而是先审查 A、声明可复用证据、从正确的中间节点 n-b2 续跑，也没有并行执行其他路线。
 - 怎么验证：`node --test` → **166 tests / 166 pass / 0 fail**（修了 direction R3 与 w6 两个依赖旧「无路线门禁」判例的测试，改为手写历史日志事件）；`node scripts/smoke.mjs` → **11/11**；`node evals/run.mjs --check` → precision 1 / recall 1 / falseStopRate 0，gate PASS；`node E:\DSHWORK\Agent导航仪\goalnav\src\cli.js status --json` 与事件核对如上；`node verify.mjs` exit 0。
 - 说明：真机 DSH 侧栏桌面输入仍被拒（HOST_INPUT_DENIED），侧栏视觉未真机复验（刷新 DSH 窗口确认）；README 已同步最新工具数与交接语义。
+
+## 2026-12-26 · v0.5.1 发版与 dsh-market 插件市场上架（用户 m08289 / m08644）
+
+- 用户目标：发 npm，并「插件市场实测」——澄清指 **dsh-market**（profile 内已启用的 `dshmarket@1.88.11`），不是官方实验性 Discover。
+- npm：`goalnav@0.5.1`、`dsh-goalnav@0.5.1` 已发布（dsh-goalnav 依赖 `goalnav@0.5.1`）；两个包 `package.json` 补 `repository`（dsh 子包带 `directory: "src/adapters/dsh"`）、`homepage`、`bugs`，`src/core/export.js` 版本串同步 0.5.1；`npm view ... version` 均返回 0.5.1，`dist-tags.latest` 均为 0.5.1。npm 发布时间 2026-12-26T15:22:26Z（dsh-goalnav）。
+- dsh-market 上架：其目录来自 [awesome-dsh-plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin)（第 185 行只允许安装精选列表来源；通常一天内同步）。向该仓库提 PR：fork → 同步 upstream main → 新分支 `add-goalnav` → 新增 `data/plugins/Jessicaisleep__goalnav--src-adapters-dsh.yml`（url 指向子目录，name `Jessicaisleep/goalnav#dsh`，category workflow，description.en/zh），PR: https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/26923 。CI `check` 正在跑；合并前 dsh-market 搜不到 GoalNav，必须等维护者合并 + 目录刷新（外部依赖，不是代码问题）。
+- 仓库状态：`Jessicaisleep/goalnav` 改为 **public**（已扫 git 历史无 token/secret 模式），加 topics `dsh-plugin`、`dsh`、`goalnav`、`goal-tracking`、`agent-workflow`；`market/index.json` 版本/发布时间戳更新为 0.5.1 / 1798298546（与公开镜像 [goalnav-market](https://github.com/Jessicaisleep/goalnav-market) 同源，待同步推送）。
+- 怎么验证：`node --test` 166 pass / 0 fail；两个 package.json 与 market/index.json JSON 解析通过；`npm publish` 两次均 + 成功；`npm view` 复核版本与 latest；GitHub API 复核仓库 public、topics、PR mergeable=True、changed_files=1、check in_progress。
+- 还没做：dsh-market 实测安装/启用要在 PR 合并且目录刷新后才能做；若维护者返工，按评论改 yml 推同一分支。本地 goalnav 仓库有 docs/log.md + market/index.json 未提交改动。
