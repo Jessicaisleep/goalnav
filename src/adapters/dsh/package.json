@@ -1,6 +1,6 @@
 {
   "name": "dsh-goalnav",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "GoalNav 的 DSH 宿主薄壳：注册 10 个 Agent 工具（init/submit_plan/claim/observe/status/next/approve/accept/select_route/handoff），在设置页显示目标进度与方向告警，并在右侧栏提供可编辑的计划拓扑（含团队成员、可点击的大肥鱼与路线交接）。",
   "type": "module",
   "main": "./index.js",
@@ -27,7 +27,7 @@
     "dsh": ">=0.2.1-rc.1 <0.4.0-0"
   },
   "dependencies": {
-    "goalnav": "0.5.0"
+    "goalnav": "0.5.1"
   },
   "dsh": {
     "bundle": {
@@ -47,5 +47,14 @@
     "goalnav",
     "goal-tracking"
   ],
-  "license": "MIT"
+  "license": "MIT",
+  "homepage": "https://github.com/Jessicaisleep/goalnav#readme",
+  "bugs": {
+    "url": "https://github.com/Jessicaisleep/goalnav/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Jessicaisleep/goalnav.git",
+    "directory": "src/adapters/dsh"
+  }
 }

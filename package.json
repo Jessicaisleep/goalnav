@@ -1,6 +1,6 @@
 {
   "name": "goalnav",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "GPS navigator for long-horizon AI agents: goal-anchored DAG, evidence-bound progress, drift/detour verdicts",
   "type": "module",
   "bin": {
@@ -21,6 +21,14 @@
     "eval": "node evals/run.mjs --check"
   },
   "license": "MIT",
+  "homepage": "https://github.com/Jessicaisleep/goalnav#readme",
+  "bugs": {
+    "url": "https://github.com/Jessicaisleep/goalnav/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Jessicaisleep/goalnav.git"
+  },
   "dependencies": {
     "@dagrejs/dagre": "^1.1.8",
     "@modelcontextprotocol/sdk": "1.32.3",
